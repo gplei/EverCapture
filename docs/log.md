@@ -1,3 +1,12 @@
+# Workflow
+## develope
+- under ~/dev/ 
+    - git commit ...
+## publish
+- under ~/master/ 
+    - git merge dev
+    - git push
+
 # Tips
 Deploy web code to //192.168.1.35/
     > sudo cp -r public/* /Library/WebServer/Documents
@@ -106,3 +115,7 @@ Here are some frequently used execCommand commands:
 ### 02/24
 Move everCaptureTS to everCapture
 initial file 256
+
+### 03/26
+Pushed to git.  New git evercapture
+
