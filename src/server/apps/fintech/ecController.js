@@ -14,6 +14,19 @@ const QUOTE_CACHE_TTL_MS = 60 * 1000; // 1 min
 /********************************************************************************
  * transaction
  */
+export const stagingTransaction = catchAsync(async (req, res) => {
+    const { sources } = req.body;
+    if (!Array.isArray(sources)) {
+        return res.status(400).json({ message: 'sources must be an array' });
+    }
+
+    const results = await dbExec.stagingTransaction(sources);
+    res.json(results);
+})
+export const mergeStagingToTransaction = catchAsync(async (req, res) => {
+    await dbExec.mergeStagingToTransaction();
+    res.json({ message: 'Staging data merged to production' });
+})
 export const getCategory = catchAsync(async (req, res) => {
     const results = await dbExec.getCategory();
     res.json(results);
@@ -36,16 +49,17 @@ export const getTranDetailById = catchAsync(async (req, res) => {
     return res.json(results);
 })
 export const getTranSummary = catchAsync(async (req, res) => {
-    const { id } = req.params;
-    const results = await dbExec.getTranSummary(id);
+    logger.logDebug('getTranSummary called with params:', req.query);
+    const { startDate, endDate } = req.query;
+    const results = await dbExec.getTranSummary(startDate, endDate);
     return res.json(results);
 })
 export const addTranDetail = catchAsync(async (req, res) => {
-    const {transaction_id, description, amount, category_id, subcategory_id} = req.body;
+    const { transaction_id, description, amount, category_id, subcategory_id } = req.body;
     const results = await dbExec.addTranDetail(transaction_id, description, amount, category_id, subcategory_id);
     res.json(results);
 })
-export const updateTranCategoryByIds = catchAsync(async (req, res)=>{
+export const updateTranCategoryByIds = catchAsync(async (req, res) => {
     const { catId, subcatId, ids } = req.body;
     if (!Array.isArray(ids)) {
         return res.status(400).json({ message: 'ids must be an array' });
@@ -54,65 +68,65 @@ export const updateTranCategoryByIds = catchAsync(async (req, res)=>{
     res.json(results);
 })
 // category
-export const getTranCategory = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const getTranCategory = catchAsync(async (req, res) => {
+    const { } = req.params;
     const results = await dbExec.getTranCategory();
     res.json(results);
 })
-export const addTranCategory = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const addTranCategory = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.addTranCategory();
     res.json('addTranCategory');
 })
-export const updateTranCategory = catchAsync(async (req, res)=>{
-    const {id, newVal, column }=req.params;
+export const updateTranCategory = catchAsync(async (req, res) => {
+    const { id, newVal, column } = req.params;
     await dbExec.updateTranCategory(id, newVal, column);
     res.json('updateTranCategory');
 })
-export const deleteTranCategory = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const deleteTranCategory = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.deleteTranCategory();
     res.json('deleteTranCategory');
 })
 // event
-export const getTranEvent = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const getTranEvent = catchAsync(async (req, res) => {
+    const { } = req.params;
     const results = await dbExec.getTranEvent();
     res.json(results);
 })
-export const addTranEvent = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const addTranEvent = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.addTranEvent();
     res.json('addTranEvent');
 })
-export const updateTranEvent = catchAsync(async (req, res)=>{
-    const {id, newVal, column }=req.params;
+export const updateTranEvent = catchAsync(async (req, res) => {
+    const { id, newVal, column } = req.params;
     await dbExec.updateTranEvent(id, newVal, column);
     res.json('updateTranEvent');
 })
-export const deleteTranEvent = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const deleteTranEvent = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.deleteTranEvent();
     res.json('deleteTranEvent');
 })
 // payment method
-export const getTranPaymentMethod = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const getTranPaymentMethod = catchAsync(async (req, res) => {
+    const { } = req.params;
     const results = await dbExec.getTranPaymentMethod();
     res.json(results);
 })
-export const addTranPaymentMethod = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const addTranPaymentMethod = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.addTranPaymentMethod();
     res.json('addTranPaymentMethod');
 })
-export const updateTranPaymentMethod = catchAsync(async (req, res)=>{
-    const {id, newVal, column }=req.params;
+export const updateTranPaymentMethod = catchAsync(async (req, res) => {
+    const { id, newVal, column } = req.params;
     await dbExec.updateTranPaymentMethod(id, newVal, column);
     res.json('updateTranPaymentMethod');
 })
-export const deleteTranPaymentMethod = catchAsync(async (req, res)=>{
-    const { }=req.params;
+export const deleteTranPaymentMethod = catchAsync(async (req, res) => {
+    const { } = req.params;
     await dbExec.deleteTranPaymentMethod();
     res.json('deleteTranPaymentMethod');
 })

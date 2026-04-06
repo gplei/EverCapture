@@ -90,7 +90,7 @@ const attachEditableCellFocusoutHandler = (
 ) => {
     if (!onchange || tbody.dataset.focusoutBound === '1') return;
 
-    tbody.addEventListener("focusout", (event) => {debugger
+    tbody.addEventListener("focusout", (event) => {
         const target = event.target as HTMLElement | null;
         const td = target?.closest('td') as HTMLTableCellElement | null;
         if (!td) return;
@@ -154,7 +154,7 @@ const createHeader = (data: Array<DataRow>, featureParam?: TableParam) => {
     });
 
     // last column for edit/delete if specified.  if row is always editable, no need for last action column
-    if (featureParam?.table?.edit === undefined && (ondelete || onchange)) { // if the row is edit enabled, no need for the action column
+    if (!featureParam?.table?.edit && (ondelete || onchange)) { // if the row is edit enabled, no need for the action column
         // create action column for update/delete
         const th = document.createElement('th');
         th.textContent = 'Action';

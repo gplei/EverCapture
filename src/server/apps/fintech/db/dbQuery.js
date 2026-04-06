@@ -26,7 +26,8 @@ left join txn_categories c on l.category_id=c.id
 left join txn_categories sc on l.subcategory_id=sc.id and sc.parent_id=c.id
 left join txn_trips e on e.id=l.trip_id
 left join txn_sources s on s.id=l.source_id
-order by l.date desc ;
+where l.active=1
+order by l.date desc
 `}
 export const getUncategorizedTrans = () => { return `select * from TXN_TRANSACTIONS where category_id is null or category_id = ''`; }
 export const getTranDetailById = (id) => {
@@ -39,12 +40,15 @@ where d.transaction_id = ?
 `}
 export const getTranSummary = () => {
     return `
-select t.category, t.subcategory, sum(t.amount) amount from (
+select t.category, t.subcategory, sum(t.amount)  amount from (
 select 
 t.id,
 t.date,
-ifnull(tl.description, t.description) description, 
-ifnull(tl.amount, t.amount) amount,
+ifnull(tl.description, t.description) description,
+ifnull(
+if(t.source_id=6,-tl.amount,tl.amount),
+if(t.source_id=6,-t.amount,t.amount)
+) amount,
 IF(tlc.name IS NULL && tc.name!='<split>', tc.name, tlc.name) category, 
 ifnull(tlsc.name, tsc.name) subcategory
 from txn_transactions t
@@ -53,10 +57,10 @@ left join txn_categories tc on tc.id=t.category_id
 left join txn_categories tlc on tlc.id=tl.category_id
 left join txn_categories tsc on tsc.id=t.subcategory_id and tsc.parent_id=tc.id
 left join txn_categories tlsc on tlsc.id=tl.subcategory_id and tlsc.parent_id=tlc.id
-where t.type='expense'
+where t.type='expense' and t.active=1 and t.date >= ? and t.date <= ?
 ) t
 group by t.category, t.subcategory 
-order by amount desc
+order by t.category, t.subcategory
 `}
 export const addTranDetail = () => { return `INSERT INTO txn_transaction_lines (transaction_id, description, amount, category_id, subcategory_id) VALUES (?, ?, ?, ?, ?)`; }
 export const updateTranCategoryByIds = (idCount) => {

@@ -612,7 +612,6 @@ export const createInlineSelect = (data: Array<OptionData> | undefined, selected
 
     return elem;
 }
-
 export const showMessage = (
     msg: string,
     msgId: string = "manageError",

@@ -20,6 +20,7 @@ interface Trip {
 interface Source {
     id: string,
     name: string,
+    url?: string,
     notes: string
 }
 interface Transaction {
@@ -53,8 +54,9 @@ const TRANSACTION_LINES_TABLE = 'TXN_TRANSACTION_LINES';
 const SPLIT_CATEGORY_IND = '<Split>'; // on this value, category has sub items in more details
 const UNCATEGORIZED = '<Uncategorized>';
 
-const arrPeriod = ['Year to date', ...Array.from({length: 5}, (_, i) => (new Date().getFullYear() - i - 1).toString())];
-const dataType = ['expense', 'income', 'transfer'];
+const arrPeriod = ['Year to date', 'Q1', 'Q2', 'Q3', 'Q4', ...Array.from({ length: 5 }, (_, i) => (new Date().getFullYear() - i - 1).toString())];
+let dataType: Array<string> = [];
+let sourceType: Array<string> = [];
 
 let dataTransaction: Array<Transaction>;
 let dataCategory: Array<Category>;
@@ -71,14 +73,16 @@ export const initTransaction = async () => {
     await initData();
     await initElement();
 }
+const fetchTrips = async () => {
+    let data: Trip[] = await AppCommonTable.getTable(TRIP_TABLE);
+    data.sort((a: Trip, b: Trip) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
+    return data;
+}
 const initData = async () => {
-    const fetchTrips = async () => {
-        let data: Trip[] = await AppCommonTable.getTable(TRIP_TABLE);
-        data.sort((a: Trip, b: Trip) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime());
-        return data;
-    }
+    dataType = await AppCommonTable.getEnumValue('fintech', TRANSACTIONS_TABLE, 'type');
+    sourceType = await AppCommonTable.getEnumValue('fintech', SOURCE_TABLE, 'type');
     const fetchSources = async () => {
-        let data: Trip[] = await AppCommonTable.getTable(SOURCE_TABLE);
+        let data: Source[] = await AppCommonTable.getTable(SOURCE_TABLE);
         data.sort((a: Source, b: Source) => a.name.localeCompare(b.name));
         return data;
     }
@@ -135,10 +139,53 @@ const initElement = async () => {
     const selSubcategory = CommonUtil.getSelectElement('selSubcategory');
     const txtDesc = CommonUtil.getInputElement('txtDesc');
 
+    CommonUtil.getButtonElement('btnStaging').addEventListener('click', async () => {
+        const sources: any[] = [];
+        dataSource.forEach((item: any) => {
+            let jobName = '';
+            if (item.name.includes('amex')) {
+                jobName = 'amex';
+            } else if (item.name.includes('apple')) {
+                jobName = 'apple';
+            } else if (item.name.includes('chase card')) {
+                jobName = 'chase';
+            } else if (item.name.includes('chase checking')) {
+                jobName = 'chase_chk';
+            } else if (item.name.includes('citi costco')) {
+                jobName = 'citi_costco';
+            } else if (item.name.includes('citi double cash')) {
+                jobName = 'citi_dbl_cash';
+            } else if (item.name.includes('fidelity')) {
+                jobName = 'fedility';
+            }
+
+            sources.push({ name: jobName, cnvtValues: item.staging_params });
+        });
+        debugger
+        const result = await DataProvider.fetchData("stagingTransaction", "POST", { sources });
+        console.table(result);
+        const total = result.reduce((sum: number, item: any) => sum + Number(item.records || 0), 0);
+        DataProvider.showMessage(`Staging completed with ${total} records. Please review and merge to production.`);
+    });
+    CommonUtil.getButtonElement('btnAddTrip').addEventListener('click', async () => {
+        // Implementation for adding trip
+        await AppCommonTable.addTable(TRIP_TABLE);
+        dataTrip = await fetchTrips();
+    });
+
+    CommonUtil.getButtonElement('btnMerge').addEventListener('click', async () => {
+        if (confirm(`Are you sure you want to merge staging data to transactions?`)) {
+            const result = await DataProvider.fetchData("mergeStagingToTransaction", "POST");
+            DataProvider.showMessage(result.message);
+            dataTransaction = await fetchTransactions();
+            renderTransactions(dataTransaction);
+        }
+    });
     const initCatTripMgr = async () => {
         const selOptType = CommonUtil.getSelectElement('selOptType');
         const divCatMgr = CommonUtil.getDivElement('divCatMgr');
         const divTripMgr = CommonUtil.getDivElement('divTripMgr');
+        const divSourceMgr = CommonUtil.getDivElement('divSourceMgr');
 
         CommonUtil.populateSelect(selOptType, CommonUtil.mapArrayToOption(['Category', 'Trip', 'Source'], 'type'));
         const divOptType = CommonUtil.getDivElement('divOptType');
@@ -150,16 +197,15 @@ const initElement = async () => {
                 divOptType.classList.remove('hidden');
                 divCatMgr.classList.add('hidden');
                 divTripMgr.classList.add('hidden');
+                divSourceMgr.classList.add('hidden');
                 if (selOptType.selectedOptions[0].text === 'Category') {
                     divCatMgr.classList.remove('hidden');
                 }
                 if (selOptType.selectedOptions[0].text === 'Trip') {
                     divTripMgr.classList.remove('hidden');
-                    await initTripMgr('trip');
                 }
                 if (selOptType.selectedOptions[0].text === 'Source') {
-                    divTripMgr.classList.remove('hidden');
-                    await initTripMgr('source');
+                    divSourceMgr.classList.remove('hidden');
                 }
             }
         })
@@ -169,7 +215,8 @@ const initElement = async () => {
             const selSubcategoryMgr = CommonUtil.getSelectElement('selSubcategoryMgr');
             const btnAddUpdCat = CommonUtil.getButtonElement('btnAddUpdCat');
             const btnAddUpdSubcat = CommonUtil.getButtonElement('btnAddUpdSubcat');
-            initSelCatSubCat(selCategoryMgr, selSubcategoryMgr);
+            initSelCatSubCat(selCategoryMgr, selSubcategoryMgr, 'txtCatMgr', 'txtSubcatMgr');
+
             btnAddUpdCat.addEventListener('click', async () => {
                 const cat = CommonUtil.getInputElement('txtCatMgr').value;
                 if (!cat) return;
@@ -193,46 +240,62 @@ const initElement = async () => {
                 AppCommonTable.updateTable(CATEGORY_TABLE, subcatId, 'NAME', subcat);
             })
         }
-        const initTripMgr = async (type: 'trip' | 'source') => {
-            const table = type === 'trip' ? TRIP_TABLE : SOURCE_TABLE;
+        const initTripMgr = () => {
             const updateTrip = async (id: string, newValue: string, column: string) => {
-                await AppCommonTable.updateTable(table, id, column, newValue);
+                await AppCommonTable.updateTable(TRIP_TABLE, id, column, newValue);
             }
-            const data = type === 'trip' ? dataTrip : dataSource;
-            divTripMgr.innerHTML = '';
-            if (type === 'trip') {
+            interface YearlyTotal {
+                [year: number]: number;
+            }
 
-                interface YearlyTotal {
-                    [year: number]: number;
-                }
+            function calculateYearlyTotals(trips: Trip[]): YearlyTotal {
+                const totals: YearlyTotal = {};
 
-                function calculateYearlyTotals(trips: Trip[]): YearlyTotal {
-                    const totals: YearlyTotal = {};
+                for (const trip of trips) {
+                    const year: number = new Date(trip.start_date).getFullYear();
 
-                    for (const trip of trips) {
-                        const year: number = new Date(trip.start_date).getFullYear();
-
-                        if (totals[year] === undefined) {
-                            totals[year] = 0;
-                        }
-
-                        totals[year] += trip.amount;
+                    if (totals[year] === undefined) {
+                        totals[year] = 0;
                     }
 
-                    return totals;
+                    totals[year] += trip.amount;
                 }
-                function formatYearlyTotals(yearlyTotals: YearlyTotal): string {
-                    return Object.entries(yearlyTotals)
-                        .map(([year, total]: [string, number]) => `${year}: ${CommonUtil.usdFormatter.format(total)}`)
-                        .join('<br/>');
-                }
-                divTripMgr.innerHTML = formatYearlyTotals(calculateYearlyTotals(dataTrip));
-            }
-            divTripMgr.appendChild(AppCommonTable.createTable(data, { table: { edit: true, onchange: updateTrip } }));
 
+                return totals;
+            }
+            function formatYearlyTotals(yearlyTotals: YearlyTotal): string {
+                return Object.entries(yearlyTotals)
+                    .map(([year, total]: [string, number]) => `${year}: ${CommonUtil.usdFormatter.format(total)}`)
+                    .join('<br/>');
+            }
+            divTripMgr.appendChild(AppCommonTable.createTable(dataTrip, { table: { onchange: updateTrip } }));
+            const yearSummary = document.createElement('div');
+            yearSummary.innerHTML = formatYearlyTotals(calculateYearlyTotals(dataTrip));
+            divTripMgr.appendChild(yearSummary);
+        }
+        const initSourceMgr = () => {
+            const updateSource = async (id: string, newValue: string, column: string) => {
+                await AppCommonTable.updateTable(SOURCE_TABLE, id, column, newValue);
+            }
+            const dataLnk = dataSource.map(({ url, ...rest }) => ({
+                ...rest,
+                url,
+                name: url ? `<a href="${url}" target="_blank" class="inlineButton">${rest.name}</a>` : rest.name
+            }));
+            const optType = CommonUtil.mapArrayToOption(sourceType, 'type');
+            divSourceMgr.prepend(AppCommonTable.createTable(dataLnk, {
+                table: { onchange: updateSource }, column: [{
+                    columnName: 'type',
+                    type: 'SELECT',
+                    optionData: optType,
+                    onSelChange: updateSource
+                }]
+            }));
         }
 
         initCategoryMgr();
+        initTripMgr();
+        initSourceMgr();
     }
 
     //#region reset filters
@@ -258,23 +321,8 @@ const initElement = async () => {
         let data = dataTransaction.slice();
 
         if (selPeriod.selectedIndex > 0) {
-            const selectedPeriod = selPeriod.selectedOptions[0].text;
-            const today = new Date();
-            const formatDate = (d: Date) => d.toISOString().slice(0, 10);
-            let startDate = '';
-            let endDate = '';
-
-            if (selectedPeriod.toLowerCase() === 'year to date') {
-                const year = today.getFullYear();
-                startDate = `${year}-01-01`;
-                endDate = formatDate(today);
-            } else if (/^\d{4}$/.test(selectedPeriod)) {
-                startDate = `${selectedPeriod}-01-01`;
-                endDate = `${selectedPeriod}-12-31`;
-            }
-            if (startDate && endDate) {
-                data = filterTranByDates(data, startDate, endDate);
-            }
+            const { startDate, endDate } = getStartEndDate();
+            data = filterTranByDates(data, startDate, endDate);
         }
 
         if (selTrip.selectedIndex > 0) {
@@ -364,7 +412,7 @@ const initElement = async () => {
     }
     // set up option type mangement
     // setup cal/subcal helper function
-    const initSelCatSubCat = (sel: HTMLSelectElement, selSub: HTMLSelectElement) => {
+    const initSelCatSubCat = (sel: HTMLSelectElement, selSub: HTMLSelectElement, txtCatMgr?: string, txtSubcatMgr?: string) => {
         CommonUtil.populateSelect(sel, catSubcatTreeData);
         sel.addEventListener('change', (e) => {
             const selOpt = e.target as HTMLSelectElement;
@@ -373,7 +421,17 @@ const initElement = async () => {
             if (subcatData) {
                 CommonUtil.populateSelect(selSub, subcatData.children);
             }
-        })
+            if (txtCatMgr) {
+                const txtCat = CommonUtil.getInputElement(txtCatMgr) as HTMLInputElement;
+                txtCat.value = selVal === '0' ? '' : selOpt.selectedOptions[0].text;
+            }
+        });
+        if (txtSubcatMgr) {
+            selSub.addEventListener('change', (e) => {
+                const txtSubcat = CommonUtil.getInputElement(txtSubcatMgr) as HTMLInputElement;
+                txtSubcat.value = selSub.value === '0' ? '' : selSub.selectedOptions[0].text;
+            });
+        }
     }
 
     const initFilters = () => {
@@ -384,6 +442,37 @@ const initElement = async () => {
         initDescFilter();
     }
     //#endregion
+    const getStartEndDate = (): { startDate: string, endDate: string } => {
+        const today = new Date();
+        const year = today.getFullYear();
+        const formatDate = (d: Date) => d.toISOString().slice(0, 10);
+        let startDate = '';
+        let endDate = '';
+        const selectedPeriod = selPeriod.selectedOptions[0].text;
+        if (selectedPeriod.toLowerCase() === 'year to date') {
+            startDate = `${year}-01-01`;
+            endDate = formatDate(today);
+        } else if (selectedPeriod.toLowerCase() === 'q1') {
+            startDate = `${year}-01-01`;
+            endDate = `${year}-03-31`;
+        } else if (selectedPeriod.toLowerCase() === 'q2') {
+            startDate = `${year}-04-01`;
+            endDate = `${year}-06-30`;
+        } else if (selectedPeriod.toLowerCase() === 'q3') {
+            startDate = `${year}-07-01`;
+            endDate = `${year}-09-30`;
+        } else if (selectedPeriod.toLowerCase() === 'q4') {
+            startDate = `${year}-10-01`;
+            endDate = `${year}-12-31`;
+        } else if (/^\d{4}$/.test(selectedPeriod)) {
+            startDate = `${selectedPeriod}-01-01`;
+            endDate = `${selectedPeriod}-12-31`;
+        } else {
+            startDate = '2016-01-01';
+            endDate = `${year}-12-31`;
+        }
+        return { startDate, endDate };
+    }
 
     const initRefreshSummary = () => {
 
@@ -398,7 +487,10 @@ const initElement = async () => {
         })
         const btnSummary = CommonUtil.getButtonElement('btnSummary');
         btnSummary.addEventListener("click", async () => {
-            const summary = await DataProvider.fetchData("tranSummary");
+            debugger
+            const { startDate, endDate } = getStartEndDate();
+            const params = new URLSearchParams({ startDate, endDate });
+            const summary = await DataProvider.fetchData(`tranSummary/?${params}`);
 
             type Item = {
                 category: string
@@ -445,16 +537,29 @@ const initElement = async () => {
                 return Array.from(map.values())
             }
             const treeSummary = buildTree(summary);
+            const sortedTreeSummary = [...treeSummary].sort((a, b) => {
+                if (a.category === undefined) return -1;
+                if (b.category === undefined) return 1;
+                return (a.category || '').localeCompare(b.category || '');
+            });
             const categorySummaryMap = new Map(treeSummary.map(node => [node.category, node]));
             const divTransaction = CommonUtil.getDivElement('divTransaction') as HTMLDivElement;
             divTransaction.innerHTML = "";
-            const catTable = AppCommonTable.createTable(treeSummary, { column: [{ columnName: 'amount', type: 'CURRENCY' }] });
+            const catTable = AppCommonTable.createTable(sortedTreeSummary, { column: [{ columnName: 'amount', type: 'CURRENCY' }] });
             const rows = catTable.querySelectorAll('tr')
 
             for (let i = 1; i < rows?.length; i++) {
                 const cells = rows[i].querySelectorAll('td');
                 cells[2].innerHTML = "";
                 const categoryNode = categorySummaryMap.get(cells[0].textContent ?? "");
+
+                if (categoryNode?.children) {
+                    categoryNode.children = [...categoryNode.children]?.sort((a, b) => {
+                        if (a.subcategory === undefined) return -1;
+                        if (b.subcategory === undefined) return 1;
+                        return (a.subcategory || '').localeCompare(b.subcategory || '');
+                    });
+                }
                 cells[2].append(AppCommonTable.createTable((categoryNode?.children ?? []) as any, {
                     table: {
                         style: 'inline',
@@ -503,7 +608,7 @@ const initElement = async () => {
                 owner: '',
                 id: id.toString()
             });
-            renderTransactions(renderedData);
+            await renderTransactions(renderedData);
         })
     }
 
@@ -532,6 +637,7 @@ const renderTransactions = async (data: Array<Transaction>) => {
             }
         }
         await AppCommonTable.updateTable(TRANSACTIONS_TABLE, id, column, newValue);
+        dataTransaction = await fetchTransactions();
     }
 
     const optType = CommonUtil.mapArrayToOption(dataType, 'type');
@@ -565,9 +671,9 @@ const renderTransactions = async (data: Array<Transaction>) => {
             tdSelect.appendChild(link);
         }
     }
-    const table = AppCommonTable.createTable(data, {
+    const table = AppCommonTable.createTable(renderedData, {
         table: {
-            columnListToHide: ['account_from', 'account_to', 'owner'],
+            columnListToHide: ['account_from', 'account_to'],
             onchange: updateTransaction,
             edit: true
         },

@@ -28,6 +28,7 @@ dist-ssr
 
 # EV specific
 personal/
+tranData/
 css/
 upload_media/
 

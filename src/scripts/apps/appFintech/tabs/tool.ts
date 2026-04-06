@@ -111,7 +111,7 @@ export const initTool = async () => {
 SELECT schema_name AS database_name 
 FROM information_schema.schemata 
 WHERE schema_name NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')
-`;debugger
+`;
     const schemas =  await DataProvider.getSqlResult(sqlSchema);
     CommonUtil.populateSelect(selSchema, CommonUtil.mapObjectToOption(schemas, 'database_name', 'database_name'));
     const selTable = document.getElementById('selTable')! as HTMLSelectElement;
@@ -435,9 +435,9 @@ const generateMergeTranSQL = () => {
         `${fmtDate('Date')}, if(debit='','transfer','expense'), description, if(debit='', credit, debit), 1, \`member name\``,
         `${fmtDate('Date')}, if(debit='','transfer','expense'), description, if(debit='', credit, debit), 1, ''`,
     ];
-    const tnxStageTbl = 'tnx_tran_stage';
+    const tnxStageTbl = 'tnx_transactions_stg';
     const createSql = `create table as ${tnxStageTbl} select * from tnx_transactions where 1=0;`;
-    const insertSql = `insert into txn_transactions (date, type, description, amount, note, source_id, owner)`;
+    const insertSql = `insert into ${tnxStageTbl} (date, type, description, amount, note, source_id, owner)`;
     const code = CommonUtil.getTextarea('code');
     code.value = createSql;
     for(let i=0;i<stageTables.length;i++){

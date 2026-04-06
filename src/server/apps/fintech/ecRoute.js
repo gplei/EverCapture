@@ -6,6 +6,8 @@ const router = express.Router();
 /*******************************************************************************
  * tranction
 */
+router.post('/stagingTransaction', ecController.stagingTransaction);
+router.post('/mergeStagingToTransaction', ecController.mergeStagingToTransaction);
 router.get('/category', ecController.getCategory);
 router.get('/transaction', ecController.getTransaction);
 router.get('/uncategorizedTransaction', ecController.getUncategorizedTrans);
