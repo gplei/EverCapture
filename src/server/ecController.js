@@ -1,6 +1,11 @@
 import * as dbExec from './db/dbExec.js';
 import { logger } from './logger.js';
 import bcrypt from 'bcrypt';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 
 /**
  * In this controller module, process the fetch parameters and pass down to dbExec
@@ -10,6 +15,7 @@ import bcrypt from 'bcrypt';
 const catchAsync = (fn) => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
 };
+const execFileAsync = promisify(execFile);
 
 export const authUser = catchAsync((req, res) => {
     logger.logTrace(`Session.id: ${req.session.id}`);
@@ -168,9 +174,54 @@ export const deleteCrumb = catchAsync(async (req, res) => {
     return res.json(`crumb ${id} is deleted`);
 })
 export const media_dir = 'upload_media';
-export const uploadMedia = catchAsync((req, res) => {
-    // Process the file, e.g., move it to a public folder or upload to a cloud storage
-    const imgUrls = req.files.map(file => `${file.filename}`); // imgUrls = result.files.map(file => file.filename);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const uploadMediaDir = path.resolve(__dirname, `../../../${ media_dir }`);
+if (!fs.existsSync(uploadMediaDir)) {
+    fs.mkdirSync(uploadMediaDir, { recursive: true });
+}
+export const uploadMedia = catchAsync(async (req, res) => {
+    const imgUrls = [];
+    logger.logAlways('updateMedia called');
+    for (const file of req.files) {
+        const originalPath = file.path ?? path.join(uploadMediaDir, file.filename);
+        const fileExt = path.extname(file.originalname).toLowerCase();
+        const shouldConvertToJpg = ['.heic', '.heif'].includes(fileExt);
+
+        if (shouldConvertToJpg) {
+            // Convert to JPG
+            const jpgFilename = Date.now() + '-' + path.parse(file.originalname).name + '.jpg';
+            const jpgPath = path.join(uploadMediaDir, jpgFilename);
+
+            logger.logInfo(`Converting ${file.originalname} to JPG: ${jpgFilename}`);
+            logger.logInfo(`Original path: ${originalPath}`);
+            logger.logInfo(`JPG path: ${jpgPath}`);
+
+            try {
+                await execFileAsync('/usr/bin/sips', [
+                    '-s', 'format', 'jpeg',
+                    originalPath,
+                    '--out', jpgPath
+                ]);
+
+                logger.logInfo(`Successfully converted ${file.originalname} to ${jpgFilename}`);
+
+                // Remove original file
+                fs.unlinkSync(originalPath);
+                logger.logInfo(`Removed original file: ${originalPath}`);
+                logger.logInfo(`Converted JPG filename: ${jpgFilename}`);
+                imgUrls.push(jpgFilename);
+            } catch (error) {
+                logger.logError(`Error converting image ${file.originalname} to JPG from ${originalPath}:`, error);
+                // If conversion fails, keep the original file
+                imgUrls.push(file.filename);
+            }
+        } else {
+            // Keep non-image files as-is
+            imgUrls.push(file.filename);
+        }
+    }
+
     res.json({
         media_dir,
         files: imgUrls

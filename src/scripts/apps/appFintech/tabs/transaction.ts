@@ -4,12 +4,12 @@ import * as AppCommonTable from '../../appCommon/commonTable';
 
 // #region Interface for table data
 interface Category {
-    id: string;
+    id: number;
     name: string;
     parent_id?: number | null;
 }
 interface Trip {
-    id: string;
+    id: number;
     name: string;
     start_date: Date;
     end_date: Date;
@@ -18,13 +18,13 @@ interface Trip {
     notes: string
 }
 interface Source {
-    id: string,
+    id: number,
     name: string,
     url?: string,
     notes: string
 }
 interface Transaction {
-    id: string;
+    id: number;
     date: Date;
     description: string;
     amount: number;
@@ -38,7 +38,7 @@ interface Transaction {
     owner: string;
 }
 interface TranLine {
-    id: string,
+    id: number,
     description: string,
     amount: number,
     category: string
@@ -89,7 +89,7 @@ const initData = async () => {
     const initAndConvertCategoryData = async () => {
         const buildCategoryTree = (data: Category[]): CommonUtil.OptionDataNode[] => {
             let roots: CommonUtil.OptionDataNode[] = [];
-            roots.push(... (data.filter(x => !x.parent_id)).map(x => { return { value: x.id.toString(), textContent: x.name, children: [] } }));
+            roots.push(... (data.filter(x => !x.parent_id)).map(x => { return { value: String(x.id), textContent: x.name, children: [] } }));
             // find splitItem
             const splitItem = roots.filter((x: any) => x.textContent === SPLIT_CATEGORY_IND);
             // move splitItem to top
@@ -99,11 +99,11 @@ const initData = async () => {
                 const parId = item.parent_id;
                 delete item.parent_id;
                 if (parId !== null) {
-                    const par = roots.find(x => x.value === parId?.toString());
+                    const par = roots.find(x => x.value === String(parId));
                     if (par?.children?.length === 0) {
                         par?.children.push({ value: '0', textContent: '-- Select subcategory --' })
                     }
-                    par?.['children']?.push({ value: item.id.toString(), textContent: item.name });
+                    par?.['children']?.push({ value: String(item.id), textContent: item.name });
                 }
             })
             return roots;
@@ -427,7 +427,7 @@ const initElement = async () => {
             }
         });
         if (txtSubcatMgr) {
-            selSub.addEventListener('change', (e) => {
+            selSub.addEventListener('change', () => {
                 const txtSubcat = CommonUtil.getInputElement(txtSubcatMgr) as HTMLInputElement;
                 txtSubcat.value = selSub.value === '0' ? '' : selSub.selectedOptions[0].text;
             });
@@ -571,6 +571,16 @@ const initElement = async () => {
             divTransaction.append(catTable);
         })
     }
+    const btnEdit = CommonUtil.getButtonElement('btnEdit');
+    btnEdit.addEventListener("click", async () => {
+        if (btnEdit.textContent === 'Edit') {
+            await renderTransactions(filteredTranData, true);
+            btnEdit.textContent = 'View';
+        } else {
+            btnEdit.textContent = 'Edit';
+            await renderTransactions(filteredTranData, false);
+        }
+    });
     const initUpdateCategory = async () => {
         const selCategoryUpd = CommonUtil.getSelectElement('selCategoryUpd');
         const selSubcategoryUpd = CommonUtil.getSelectElement('selSubcategoryUpd');
@@ -581,9 +591,9 @@ const initElement = async () => {
             const catId = selCategoryUpd.value === '' ? '0' : selCategoryUpd.value;
             let subcatId = selSubcategoryUpd.value === '' ? '0' : selSubcategoryUpd.value;
             subcatId = catId === '0' ? '0' : subcatId;
-            const ids: string[] = renderedData.map(x => x.id);
+            const ids: number[] = renderedData.map(x => x.id);
             if (confirm(`Are you sure you want to do the batch update for ${ids.length} transactions?`)) {
-                await DataProvider.fetchData(`updateTranCategory`, 'PUT', { catId, subcatId, ids });
+                await DataProvider.fetchData(`updateTranCategory`, 'PUT', { catId: Number(catId), subcatId: Number(subcatId), ids });
             }
             dataTransaction = await fetchTransactions();
             applyAndRender();
@@ -606,7 +616,7 @@ const initElement = async () => {
                 account_to: '',
                 source: '',
                 owner: '',
-                id: id.toString()
+                id: Number(id)
             });
             await renderTransactions(renderedData);
         })
@@ -620,7 +630,7 @@ const initElement = async () => {
 
     applyAndRender();
 }
-const renderTransactions = async (data: Array<Transaction>) => {
+const renderTransactions = async (data: Array<Transaction>, isEditable: boolean = false) => {
     renderedData = data;
     const divTransaction = CommonUtil.getDivElement('divTransaction') as HTMLDivElement;
     divTransaction.innerHTML = "";
@@ -630,7 +640,7 @@ const renderTransactions = async (data: Array<Transaction>) => {
         if (column === 'amount') {
             const normalized = (newValue ?? '').toString().replace(/[^0-9.-]/g, '').trim();
             if (normalized === '' || Number.isNaN(Number(normalized))) {
-                const current = renderedData.find(item => item.id === id)?.amount;
+                const current = renderedData.find(item => item.id === Number(id))?.amount;
                 newValue = current === null || current === undefined ? '0' : `${current}`;
             } else {
                 newValue = `${Number(normalized)}`;
@@ -675,7 +685,7 @@ const renderTransactions = async (data: Array<Transaction>) => {
         table: {
             columnListToHide: ['account_from', 'account_to'],
             onchange: updateTransaction,
-            edit: true
+            edit: isEditable
         },
         column: [
             {
@@ -746,7 +756,7 @@ const createSplitTable = async (tranId: string, parTr: HTMLTableRowElement, parT
 
     const addTranDetail = async (parTr: HTMLTableRowElement, parTd: HTMLTableCellElement) => {
         let splitData: Array<TranLine> = await DataProvider.fetchData(`tranDetail/${tranId}`);
-        const totalAmt = dataTransaction.find(x => x.id === tranId)?.amount ?? 0;
+        const totalAmt = dataTransaction.find(x => x.id === Number(tranId))?.amount ?? 0;
         const splitAmt = splitData.reduce((sum: number, item: TranLine) => Number(sum) + Number(item.amount), 0);
         const leftAmt = totalAmt - splitAmt;
         if (leftAmt <= 0) {

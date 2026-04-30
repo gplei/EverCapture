@@ -1,3 +1,5 @@
+import util from 'util';
+
 const LogLevel = {
     TRACE: 0,
     INFO: 1,
@@ -17,26 +19,36 @@ class Logger {
         return level >= this.currentLevel;
     }
 
-    log(level, message) {
+    log(level, ...messages) {
         if (this.shouldLog(level)) {
-            const logEntry = this.formatLog(level, message);
+            const logEntry = this.formatLog(level, messages);
             this.outputLog(level, logEntry);
             this.logs.push(logEntry);
         }
     }
 
-    logAlways(message)    {this.log(LogLevel.ALWAYS, message); }
-    logTrace(message) { this.log(LogLevel.TRACE, message); }
-    logDebug(message) { this.log(LogLevel.DEBUG, message); }
-    logInfo(message) { this.log(LogLevel.INFO, message); }
-    logWarning(message) { this.log(LogLevel.WARNING, message); }
-    logError(message) { this.log(LogLevel.ERROR, message); }
+    logAlways(...messages) { this.log(LogLevel.ALWAYS, ...messages); }
+    logTrace(...messages) { this.log(LogLevel.TRACE, ...messages); }
+    logDebug(...messages) { this.log(LogLevel.DEBUG, ...messages); }
+    logInfo(...messages) { this.log(LogLevel.INFO, ...messages); }
+    logWarning(...messages) { this.log(LogLevel.WARNING, ...messages); }
+    logError(...messages) { this.log(LogLevel.ERROR, ...messages); }
 
-    formatLog(level, message) {
-        const timestamp = new Date().toISOString();
+    formatLog(level, messages) {
         const levelName = Object.keys(LogLevel).find(key => LogLevel[key] === level);
-        //   return `[${timestamp}] [${levelName}] ${message}`;
-        return level === LogLevel.ALWAYS ? message : `[${levelName}] ${message}`;
+        const formattedMessage = messages
+            .map((message) => {
+                if (message instanceof Error) {
+                    return message.stack || message.message;
+                }
+                if (typeof message === 'string') {
+                    return message;
+                }
+                return util.inspect(message, { depth: null, colors: false, breakLength: 120 });
+            })
+            .join(' ');
+
+        return level === LogLevel.ALWAYS ? formattedMessage : `[${levelName}] ${formattedMessage}`;
     }
 
     outputLog(level, logEntry) {

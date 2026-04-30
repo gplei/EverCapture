@@ -4,19 +4,23 @@ import * as AppCommonTable from '../../appCommon/commonTable';
 
 //#region interface
 interface Trade {
-    id: string;
-    account_id: string;
-    symbol_id: string;
+    id: number;
+    account_id: number;
+    symbol_id: number;
     trade_date: string;
     trade_type: 'BUY' | 'SELL';
     share: number;
     price: number;
     lot: number;
+    total?: number;
     // extra property
-    comment?: string
+    comment?: string;
+    symbol?: string;
+    account_name?: string;
+    institute?: string;
 }
 interface Symbol {
-    id: string;
+    id: number;
     symbol: string;
     company_name: string;
     price: number;
@@ -24,13 +28,13 @@ interface Symbol {
     asset_type: "Stock" | "Fund" | "ETF" | "Bond";
 }
 interface Account {
-    id: string;
+    id: number;
     account_name: string;
     institute: string;
 }
 interface AccountBalance {
-    id: string;
-    account_id: string;
+    id: number;
+    account_id: number;
     total_balance?: number;
     market_value?: number;
     cash_balance?: number;
@@ -110,7 +114,8 @@ const fetchSymbol = async () => {
     dataSymbol = await AppCommonTable.getTable(SYMBOL_TABLE);
 }
 const fetchTrade = async () => {
-    dataTrade = await AppCommonTable.getTable(TRADE_TABLE);
+    // dataTrade = await AppCommonTable.getTable(TRADE_TABLE);
+    dataTrade = await DataProvider.fetchData('trade'); // need to use fetchData to get the joined data with symbol and account for summary calculation
 }
 const fetchAccountBalance = async (date: string) => {
     dataAcctBalance = await AppCommonTable.getTable(ACCOUNT_BALANCE_TABLE);
@@ -119,6 +124,50 @@ const fetchAccountBalance = async (date: string) => {
 //#endregion
 const initElement = () => {
     const selSymbol = CommonUtil.getSelectElement('selSymbol');
+    const selTradeInstitute = CommonUtil.getSelectElement('selTradeInstitute');
+    const selTradeAccount = CommonUtil.getSelectElement('selTradeAccount');
+    const renderTradeAccountFilter = (institute: string = selTradeInstitute.value) => {
+        const tradeAccounts = institute
+            ? dataAccount.filter(account => account.institute === institute)
+            : dataAccount;
+
+        CommonUtil.populateSelect(
+            selTradeAccount,
+            CommonUtil.mapObjectToOption(tradeAccounts as any, 'id', 'account_name')
+        );
+
+        if (selTradeAccount.value && !tradeAccounts.some(account => account.id === Number(selTradeAccount.value))) {
+            selTradeAccount.value = '';
+        }
+    };
+    const renderTradeManager = async () => {
+        await fetchTrade();
+        const allTrade = CommonUtil.getDivElement('allTrade');
+        const selectedInstitute = selTradeInstitute.value;
+        const selectedAccount = selTradeAccount.value;
+
+        CommonUtil.populateSelect(
+            selTradeInstitute,
+            CommonUtil.mapArrayToOption(
+                [...new Set(dataAccount.map(account => account.institute).filter(Boolean))].sort()
+            )
+        );
+        selTradeInstitute.value = selectedInstitute;
+        renderTradeAccountFilter(selectedInstitute);
+        selTradeAccount.value = selectedAccount;
+
+        const filteredTrade = dataTrade.filter(trade => {
+            if (selectedInstitute) {
+                const account = dataAccount.find(item => item.id === trade.account_id);
+                if (account?.institute !== selectedInstitute) return false;
+            }
+            if (selectedAccount && trade.account_id !== Number(selectedAccount)) return false;
+            return true;
+        });
+
+        allTrade.innerHTML = "";
+        renderTradeTable(allTrade, filteredTrade);
+    };
     const renderSelSymbol = (selSymbol: HTMLSelectElement) => {
         CommonUtil.populateSelect(selSymbol, CommonUtil.mapObjectToOption(dataSymbol as any, 'id', 'symbol'));
     }
@@ -126,20 +175,27 @@ const initElement = () => {
     const initAccountSymbolManager = () => {
         const initManageType = () => {
             const selManageType = CommonUtil.getSelectElement('selManageType');
-            CommonUtil.populateSelect(selManageType, CommonUtil.mapArrayToOption(['Account', 'Symbol']));
-            selManageType.addEventListener('change', () => {
+            CommonUtil.populateSelect(selManageType, CommonUtil.mapArrayToOption(['Account', 'Symbol', 'Trade']));
+            selManageType.addEventListener('change', async () => {
                 if (selManageType.selectedIndex === 0) {
                     CommonUtil.showHideContainer('divAccountManager', true);
                     CommonUtil.showHideContainer('divSymbolMgr', true);
+                    CommonUtil.showHideContainer('divTradeMgr', true);
                     return;
                 }
 
                 const mode = selManageType.value;
                 const isAccount = mode === 'Account';
                 const isSymbol = mode === 'Symbol';
+                const isTrade = mode === 'Trade';
 
                 CommonUtil.showHideContainer('divAccountManager', !isAccount);
                 CommonUtil.showHideContainer('divSymbolMgr', !isSymbol);
+                CommonUtil.showHideContainer('divTradeMgr', !isTrade);
+
+                if (isTrade) {
+                    await renderTradeManager();
+                }
             });
         }
         const initAcctMgr = () => {
@@ -154,10 +210,10 @@ const initElement = () => {
 
             dtBalence.value = (new Date()).toISOString().split('T')[0];
 
-            const renderAccountBalance = async (accountId: string) => {
+            const renderAccountBalance = async (accountId: string | number) => {
                 divAccountBalance.innerHTML = "";
 
-                let dataBalance = dataAcctBalance.filter((x: any) => x.account_id?.toString() === accountId);
+                let dataBalance = dataAcctBalance.filter((x: any) => x.account_id === Number(accountId));
                 if (!dataBalance || dataBalance.length === 0) {
                     divAccountBalance.innerHTML = "<span class='lightLabel'>No account balance data.</span>";
                     return;
@@ -206,7 +262,7 @@ const initElement = () => {
                     balanceMsg.textContent = '';
                     const selected = selAccountMgr.selectedOptions[0]?.textContent ?? '';
                     txtAccountMgr.value = selAccountMgr.selectedIndex > 0 ? selected : '';
-                    txtInstituteMgr.value = dataAccount.find((x: any) => x.id?.toString() === selAccountMgr.value)?.institute ?? '';
+                    txtInstituteMgr.value = dataAccount.find((x: any) => x.id === Number(selAccountMgr.value))?.institute ?? '';
                     await renderAccountBalance(selAccountMgr.value);
                 }
             });
@@ -240,7 +296,7 @@ const initElement = () => {
                 renderSelAccountMgr();
 
                 const match = dataAccount.find(a => a.account_name === accountName);
-                selAccountMgr.value = match?.id ?? '';
+                selAccountMgr.value = String(match?.id ?? '');
                 if (accountMgrMessage) accountMgrMessage.textContent = 'Saved';
                 await renderAccountBalance(selAccountMgr.value);
 
@@ -266,25 +322,32 @@ const initElement = () => {
         const initSymbolMgr = () => {
             const btnAddSymbol = CommonUtil.getButtonElement('btnAddSymbol');
             const divSymbol = CommonUtil.getDivElement('divSymbol');
-            btnAddSymbol.addEventListener('click', async () => {
-                await AppCommonTable.addTable(SYMBOL_TABLE);
-            });
+            const renderSymbolMgr = () => {
+                divSymbol.innerHTML = "";
 
-            const RenderSymbolMgr = () => {
                 const updateSymbol = async (id: string, newValue: string, column: string) => {
                     await AppCommonTable.updateTable(SYMBOL_TABLE, id, column, newValue);
                     await fetchSymbol();
-                    RenderSymbolMgr()
-                }
+                    renderSymbolMgr();
+                };
+
                 divSymbol.appendChild(AppCommonTable.createTable(dataSymbol,
                     {
                         table: {
                             onchange: updateSymbol
                         }
                     }
-                ))
-            }
-            RenderSymbolMgr();
+                ));
+            };
+
+            btnAddSymbol.addEventListener('click', async () => {
+                await AppCommonTable.addTable(SYMBOL_TABLE);
+                await fetchSymbol();
+                renderSymbolMgr();
+                renderSelSymbol(selSymbol);
+            });
+
+            renderSymbolMgr();
         }
 
         initManageType();
@@ -317,21 +380,21 @@ const initElement = () => {
 
                 if (selectedSymbol) createSingleSummary(selectedSymbol);
             }
-            CommonUtil.showHideContainer('divAddTrade', selSymbol.selectedIndex === 0 ? true : false);
         }
         document.getElementById('selSymbol')?.addEventListener("change", async () => {
             await symbolChanged()
         })
+        selTradeInstitute.addEventListener('change', async () => {
+            renderTradeAccountFilter();
+            await renderTradeManager();
+        });
+        selTradeAccount.addEventListener('change', async () => {
+            await renderTradeManager();
+        });
         const btnAddTrade = CommonUtil.getButtonElement('btnAddTrade');
         btnAddTrade.addEventListener('click', async () => {
-
-            if (selSymbol.selectedIndex === 0) {
-                CommonUtil.showMessage('Select a symbol to add a trade');
-                return;
-            }
-            const id = await AppCommonTable.addTable(TRADE_TABLE);
-            await AppCommonTable.updateTable(TRADE_TABLE, id, 'symbol_id', selSymbol.selectedOptions[0].text);
-            await symbolChanged();
+            await AppCommonTable.addTable(TRADE_TABLE);
+            await renderTradeManager();
         });
     };
     const initTradeSummary = () => {
@@ -406,27 +469,74 @@ const initElement = () => {
         createAllSummary();
     }
 
-    // could be reomoved
-    CommonUtil.getElement('btnToggleTrade').addEventListener("click", async (e: Event) => {
-        const allTrade = CommonUtil.getDivElement('allTrade')!;
-        allTrade.innerHTML = "";
-        renderTradeTable(allTrade, dataTrade);
-        CommonUtil.showHodeObject('Trade', e.target as HTMLButtonElement, [CommonUtil.getElement('manageTrade')]);
-    })
-
     initAccountSymbolManager();
     initTradeSummary();
 }
 
 // create all trade table
-const renderTradeTable = (div: HTMLDivElement, data: Trade[]) => {
+const renderTradeTable = (div: HTMLDivElement, tradeData: Trade[] = dataTrade) => {
+    const symbolOptions = CommonUtil.mapObjectToOption(dataSymbol as any[], 'id', 'symbol');
+    const accountOptions = CommonUtil.mapObjectToOption(dataAccount as any[], 'id', 'account_name');
+    const instituteOptions = CommonUtil.mapArrayToOption(
+        [...new Set(dataAccount.map(account => account.institute).filter(Boolean))].sort()
+    );
+    const refreshAllTradeTable = async () => {
+        if (div.id !== 'allTrade') return;
+        await fetchTrade();
+        div.innerHTML = "";
+        renderTradeTable(div);
+    };
     const updateTrade = async (id: string, newValue: string, column: string) => {
         await AppCommonTable.updateTable(TRADE_TABLE, id, column, newValue, dataTrade);
+        const trade = dataTrade.find(item => item.id === Number(id));
+        if (trade) {
+            (trade as any)[column] = newValue;
+        }
+    }
+    const updateTradeSelection = async (id: string, newValue: string, column: string) => {
+        const trade = dataTrade.find(item => item.id === Number(id));
+        if (!trade) return;
+
+        if (column === 'trade_type') {
+            await updateTrade(id, newValue, column);
+            return;
+        }
+
+        if (column === 'symbol') {
+            await AppCommonTable.updateTable(TRADE_TABLE, id, 'symbol_id', newValue, dataTrade);
+            const selectedSymbol = dataSymbol.find(item => item.id === Number(newValue));
+            trade.symbol_id = Number(newValue);
+            trade.symbol = selectedSymbol?.symbol ?? trade.symbol;
+            await refreshAllTradeTable();
+            return;
+        }
+
+        if (column === 'account_name') {
+            await AppCommonTable.updateTable(TRADE_TABLE, id, 'account_id', newValue, dataTrade);
+            const selectedAccount = dataAccount.find(item => item.id === Number(newValue));
+            trade.account_id = Number(newValue);
+            trade.account_name = selectedAccount?.account_name ?? trade.account_name;
+            (trade as any).institute = selectedAccount?.institute ?? (trade as any).institute;
+            await refreshAllTradeTable();
+            return;
+        }
+
+        if (column === 'institute') {
+            await AppCommonTable.updateTable(ACCOUNT_TABLE, String(trade.account_id), column, newValue);
+            const account = dataAccount.find(item => item.id === trade.account_id);
+            if (account) {
+                account.institute = newValue;
+            }
+            dataTrade
+                .filter(item => item.account_id === trade.account_id)
+                .forEach(item => { (item as any).institute = newValue; });
+            await refreshAllTradeTable();
+        }
     }
     const deleteTrade = async (id: string) => {
         await AppCommonTable.deleteTable(TRADE_TABLE, id);
     }
-    div.append(AppCommonTable.createTable(data as any[],
+    div.append(AppCommonTable.createTable(tradeData as any[],
         {
             table: {
                 onchange: updateTrade,
@@ -437,10 +547,28 @@ const renderTradeTable = (div: HTMLDivElement, data: Trade[]) => {
             },
             column: [
                 {
+                    columnName: 'symbol',
+                    type: 'SELECT',
+                    optionData: symbolOptions,
+                    onSelChange: updateTradeSelection
+                },
+                {
                     columnName: 'trade_type',
                     type: 'SELECT',
-                    optionData: CommonUtil.mapArrayToOption(['BUY', 'SELL']),
-                    onSelChange: updateTrade
+                    optionData: CommonUtil.mapArrayToOption(['-- Select Buy/Sell --', 'BUY', 'SELL']),
+                    onSelChange: updateTradeSelection
+                },
+                {
+                    columnName: 'institute',
+                    type: 'SELECT',
+                    optionData: instituteOptions,
+                    onSelChange: updateTradeSelection
+                },
+                {
+                    columnName: 'account_name',
+                    type: 'SELECT',
+                    optionData: accountOptions,
+                    onSelChange: updateTradeSelection
                 }
             ]
         }

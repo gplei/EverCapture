@@ -2,13 +2,13 @@
     <p class="tab-title">Summary</p>
     <div class=" container" style="background-color: rgb(222, 237, 237);">
         <select id="selManageType">
-            <option>-- Manage Account/Symbol --</option>
+            <option>-- Manage Account/Symbol/Trade --</option>
         </select>
         <div id="divAccountManager" class="hidden">
             <select id="selAccountMgr">
                 <option value="">-- Select Account --</option>
             </select>
-            <button id="btnAddBalance" class="hidden">Add Balance</button>
+            <button id="btnAddBalance" class="hiddens">Add Balance</button>
             <span id="balanceMsg" class="lightLabel">Use the Add Symbol section above to add/update symbols.</span>
             <span id="accountMgrMessage" class="lightLabel"></span>
             <input type="date" id="dtBalence" />
@@ -22,6 +22,19 @@
             <button id="btnAddSymbol">Add Symbol</button>
             <span class="lightLabel">Use the Add Symbol section above to add/update symbols.</span>
             <div id="divSymbol"></div>
+        </div>
+
+        <div id="divTradeMgr" class="hidden">
+            <select id="selTradeInstitute">
+                <option value="">-- Select institute --</option>
+            </select>
+            <select id="selTradeAccount">
+                <option value="">-- Select account --</option>
+            </select>
+            <button id="btnAddTrade" type="button">Add Trade</button>
+            <div class="form-row">
+            </div>
+            <div id="allTrade" class="table-container"></div>
         </div>
     </div>
 
@@ -38,25 +51,10 @@
             <button id="btnUsePrice">Use price</button>
             <input type="text" id="txtSplitRatio" placeholder="split ratio (1:2 or 10:1)" />
             <button id="btnSplit" onclick="split()">Split</button>
-            <button id="btnAddTrade" type="submit">Add a Trade</button>
-
         </div>
         <span id="message"></span>
         <div id="index" class="lightLabel"></div>
         <button id="btnUpdPrices" type="submit">Update Prices</button>
         <div id="divStockSummary"></div>
     </div>
-</div>
-
-<button id="btnToggleTrade" type="submit">Trade</button>
-
-<div id="manageTrade" class="hidden container">
-    <p class="tab-title">Manage Trade</p>
-
-    <div class="form-row">
-    </div>
-
-    <!-- All trades -->
-    <div id="allTrade" class="table-container"></div>
-
 </div>

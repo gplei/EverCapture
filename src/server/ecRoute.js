@@ -1,5 +1,6 @@
 import express from 'express';
 import * as ecController from './ecController.js';
+import path from 'path';
 
 const router = express.Router();
 
@@ -40,7 +41,9 @@ router.delete('/image/:id', ecController.deleteCrumbImage);
 import multer from 'multer';
 // Configure multer for file storage
 const storage = multer.diskStorage({
-    destination: `./public/${ecController.media_dir}/`, // ./ is where the script is running which is the root dir of project
+    destination: (req, file, cb) => {
+        cb(null, ecController.uploadMediaDir);
+    },
     filename: (req, file, cb) => {
         cb(null, Date.now() + '-' + file.originalname); // Unique filename
     }

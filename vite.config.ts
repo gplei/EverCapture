@@ -17,6 +17,10 @@ export default defineConfig({
                 changeOrigin: true,
                 rewrite: (path) => path.replace(/^\/apiMedia/, `${localhost}:8000`,)
             },
+            "/upload_media": {
+                target: `${localhost}:3000`,
+                changeOrigin: true,
+            },
             "/login": {
                 target: `${localhost}:3000`,
                 changeOrigin: true,

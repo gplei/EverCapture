@@ -295,10 +295,7 @@ const processPopup = async (action: 'pick' | 'upload' | 'cancel') => {
             }
         }
         if (action !== 'pick') {
-            // const response = await fetch(`${DataProvider.apiMediaBase}/upload_media`, { method: 'POST', body: data });
-            const pathMedia = `${DataProvider.mediaHost}/media`;
-            const response = await fetch(pathMedia, { method: 'POST', body: data });
-            const result = await response.json();
+            const result = await DataProvider.uploadMedia(data);
             imgUrls = result.files;
         }
     }

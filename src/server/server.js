@@ -7,6 +7,7 @@ import session from 'express-session';
 // import pkg from 'body-parser';
 import cors from 'cors';
 import { logger } from './logger.js';
+import { uploadMediaDir } from './ecController.js';
 
 const serverHost = process.env.SERVER_HOST || 'localhost';//'pingmac.local';
 const serverOrigin = serverHost.startsWith('http://') || serverHost.startsWith('https://')
@@ -45,6 +46,7 @@ app.use(json());
 app.use(urlencoded({ extended: true })); // to recieve login/register form data
 logger.logAlways(`host: ${join(dirname(fileURLToPath(import.meta.url)))}`);
 app.use(express.static(join(dirname(fileURLToPath(import.meta.url)), '../../dist')));
+app.use('/upload_media', express.static(uploadMediaDir));
 
 import ecRoute from './ecRoute.js';
 app.use('/', ecRoute);
@@ -86,7 +88,7 @@ const PORTImg = process.env.IMAGE_SERVER_PORT;
 appImg.use(corsImg());
 
 // Create upload directory if not exist
-const media_dir = path.join(__dirname, "../../../upload_media"); // upload_media is independent from code
+const media_dir = uploadMediaDir;
 
 if (!fs.existsSync(media_dir)) {
     fs.mkdirSync(media_dir, { recursive: true });
@@ -158,5 +160,5 @@ const convertHEICFiles = async (req) => {
 
 // appImg.listen(PORTImg, () => {
 appImg.listen(PORTImg, '0.0.0.0', () => {
-    console.log(`🚀 Media server running at ${serverOrigin}:${PORTImg}`);
+    logger.logAlways(`🚀 Media server running at ${serverOrigin}:${PORTImg}`);
 });

@@ -80,10 +80,17 @@ AND tr.name = ?;
 /**
  * stocks
  */
-const allTrade = `select t.id, trade_date, s.symbol, a.account_name, trade_type, share, t.price, t.lot, total, account_id, symbol_id 
+const allTrade_ = `select t.id, trade_date, s.symbol, a.account_name, trade_type, share, t.price, t.lot, total, account_id, symbol_id 
 from trade_log t, trade_account a, trade_symbol s 
 where t.symbol_id=s.id and a.id=t.account_id 
 order by symbol, trade_date, trade_type;
+`;
+const allTrade = `
+select s.symbol, t.trade_date, t.share, t.price, t.lot, t.trade_type, a.institute, a.account_name, t.total, t.id, t.account_id, t.symbol_id
+from trade_log t
+left join trade_account a on a.id=t.account_id
+left join trade_symbol s on s.id=t.symbol_id
+order by t.trade_date
 `;
 export const getTrade = () => { return allTrade; }
 export const addSymbol = () => { return `INSERT INTO trade_symbol (symbol, company_name, asset_type) VALUES (?, ?, ?)`; }

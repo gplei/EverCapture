@@ -9,7 +9,7 @@
         "build": "tsc && vite build",
         "preview": "vite preview",
         "test": "echo \"Error: no test specified\" && exit 1",
-        "startS": "node ./src/server/server.js",
+        "server": "node ./src/server/server.js",
         "start": "caffeinate -s node ./src/server/server.js",
         "build-css": "cd public && npx sass scss:css",
         "build-app-css": "cd public/apps/appCommon && npx sass scss:css",
@@ -42,6 +42,7 @@
         "natural": "^8.0.1",
         "node-fetch": "^3.3.2",
         "path": "^0.12.7",
+        "sharp": "^0.33.5",
         "sqlite3": "^5.1.7",
         "yahoo-finance2": "^2.13.3"
     },

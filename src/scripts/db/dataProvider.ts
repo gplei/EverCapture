@@ -30,6 +30,10 @@ export const apiBase =
 // export const mediaHost = `http://pingmac.local:8000`;
 export const mediaHost = `http://localhost:8000`;
 export const apiMediaBase = import.meta.env.MODE === 'development' ? '/apiMedia' : mediaHost;
+export const mediaBase =
+    import.meta.env.MODE === 'development'
+        ? ''
+        : window.location.origin;
 
 export const fetchData = async (path: string, method = "GET", body: unknown = null): Promise<any> => {
     try {
@@ -202,6 +206,20 @@ export const updateTag = async (newName: string, oldName: string) => {
 }
 export const addImage = async (crumbId: number, imgUrls: string) => {
     await fetchData('image', 'POST', { crumbId, imgUrls });
+}
+export const uploadMedia = async (data: FormData) => {
+    const response = await fetch(`${apiBase}/upload_media`, {
+        method: 'POST',
+        body: data
+    });
+    if (!response.ok) {
+        const rawText = await response.text();
+        throw new Error(rawText || `Upload failed: ${response.status} ${response.statusText}`);
+    }
+    return await response.json();
+}
+export const getMediaUrl = (mediaDir: string, filename: string) => {
+    return `${mediaBase}/${mediaDir}/${filename}`;
 }
 export const getCrumbImage = async (id: number) => {
     return await fetchData(`image/${id}`);

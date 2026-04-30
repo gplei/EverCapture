@@ -398,7 +398,7 @@ export const populateImage = async (
                 : '';
 
             // const imgUrl = `/${media_dir}/${crumbImage.media_url}`;
-            const imgUrl = sanitizeUrl(`${DataProvider.mediaHost}/${media_dir}/${crumbImage.media_url}`);
+            const imgUrl = sanitizeUrl(DataProvider.getMediaUrl(media_dir, crumbImage.media_url));
             img += crumbImage.media_url.toUpperCase().includes('MOV')
                 ? `<div class="image-wrapper">
                     <video id='${crumb.id}-${crumbImage.id}' width="320" ${imgPopup} controls>

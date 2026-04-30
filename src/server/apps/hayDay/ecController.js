@@ -39,7 +39,7 @@ export const addBuillding = catchAsync(async (req, res) => {
 })
 export const updateBuilding = catchAsync(async (req, res) => {
     logger.logInfo('updateBuilding');
-    console.log('ddd');
+    logger.logInfo('ddd');
     const { id } = req.params;
     const { type, name, level } = req.body;
 
@@ -108,4 +108,3 @@ export const getAllBuildingProduct = catchAsync(async (req, res) => {
     const result = await dbExec.getAllBuildingProduct();
     return res.json(result);
 }) // not used
-
