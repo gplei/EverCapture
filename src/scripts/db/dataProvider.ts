@@ -207,6 +207,12 @@ export const updateTag = async (newName: string, oldName: string) => {
 export const addImage = async (crumbId: number, imgUrls: string) => {
     await fetchData('image', 'POST', { crumbId, imgUrls });
 }
+export const addInstitution = async (name: string, type: string) => {
+    return await fetchData('institution', 'POST', { name, type });
+}
+export const addSymbol = async (symbol: string, company_name: string, asset_type: string) => {
+    return await fetchData('symbol', 'POST', { symbol, company_name, asset_type });
+}
 export const uploadMedia = async (data: FormData) => {
     const response = await fetch(`${apiBase}/upload_media`, {
         method: 'POST',

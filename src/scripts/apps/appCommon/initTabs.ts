@@ -1,5 +1,4 @@
 import * as stock from '../appFintech/tabs/stock';
-import * as trip from '../appFintech/tabs/trip';
 import * as tool from '../appFintech/tabs/tool.js';
 import * as transaction from '../appFintech/tabs/transaction';
 import * as analysis from '../appHayDay/tabs/analysis.js';

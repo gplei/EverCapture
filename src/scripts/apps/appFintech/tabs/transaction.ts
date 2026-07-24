@@ -48,6 +48,7 @@ interface TranLine {
 const TRIP_TABLE = 'TXN_TRIPS';
 const SOURCE_TABLE = 'TXN_SOURCES';
 const CATEGORY_TABLE = 'TXN_CATEGORIES';
+const TXN_CATEGORY_KEYWORD_TABLE = 'txn_category_keyword';
 const TRANSACTIONS_TABLE = 'TXN_TRANSACTIONS';
 const TRANSACTION_LINES_TABLE = 'TXN_TRANSACTION_LINES';
 
@@ -129,6 +130,11 @@ const fetchTransactions = async () => {
     filteredTranData = data.slice();
     return filterTranByDates(filteredTranData, '2016-01-01', '2026-12-01');
 }
+const getTripCostByName = (tripName: string) => {debugger
+    return dataTransaction
+        .filter((tran: Transaction) => tran.trip === tripName)
+        .reduce((sum: number, tran: Transaction) => sum + Number(tran.amount ?? 0), 0);
+}
 
 const initElement = async () => {
     const selPeriod = CommonUtil.getSelectElement('selPeriod');
@@ -158,8 +164,9 @@ const initElement = async () => {
             } else if (item.name.includes('fidelity')) {
                 jobName = 'fedility';
             }
-
-            sources.push({ name: jobName, cnvtValues: item.staging_params });
+            if (item.staging_params !== undefined && item.staging_params !== null && item.staging_params !== '') {
+                sources.push({ name: jobName, cnvtValues: item.staging_params });
+            }
         });
         debugger
         const result = await DataProvider.fetchData("stagingTransaction", "POST", { sources });
@@ -213,9 +220,37 @@ const initElement = async () => {
         const initCategoryMgr = () => {
             const selCategoryMgr = CommonUtil.getSelectElement('selCategoryMgr');
             const selSubcategoryMgr = CommonUtil.getSelectElement('selSubcategoryMgr');
+            const selKeywordMgr = CommonUtil.getSelectElement('selKeywordMgr');
             const btnAddUpdCat = CommonUtil.getButtonElement('btnAddUpdCat');
             const btnAddUpdSubcat = CommonUtil.getButtonElement('btnAddUpdSubcat');
-            initSelCatSubCat(selCategoryMgr, selSubcategoryMgr, 'txtCatMgr', 'txtSubcatMgr');
+            const txtKeywordMgr = CommonUtil.getInputElement('txtKeywordMgr');
+            const btnAddUpdKeyword = CommonUtil.getButtonElement('btnAddUpdKeyword');
+
+            const getSelectedKeywordCategoryId = () => {
+                if (selSubcategoryMgr.selectedIndex > 0) {
+                    return selSubcategoryMgr.value;
+                }
+                if (selCategoryMgr.selectedIndex > 0) {
+                    return selCategoryMgr.value;
+                }
+                return '';
+            }
+            const resetKeywordMgr = () => {
+                selKeywordMgr.selectedIndex = 0;
+                txtKeywordMgr.value = '';
+            }
+            const loadKeywordMgr = async () => {
+                const categoryId = getSelectedKeywordCategoryId();
+                const keywordRows = await AppCommonTable.getTable(TXN_CATEGORY_KEYWORD_TABLE);
+                const filtered = keywordRows.filter((row: any) => String(row.category_id) === String(categoryId));
+                const keywordOptions = CommonUtil.mapObjectToOption(filtered, 'id', 'keyword', 'keyword');
+                CommonUtil.populateSelect(selKeywordMgr, keywordOptions);
+                resetKeywordMgr();
+            }
+
+            initSelCatSubCat(selCategoryMgr, selSubcategoryMgr, 'txtCatMgr', 'txtSubcatMgr', loadKeywordMgr);
+            selCategoryMgr.addEventListener('change', loadKeywordMgr);
+            selSubcategoryMgr.addEventListener('change', loadKeywordMgr);
 
             btnAddUpdCat.addEventListener('click', async () => {
                 const cat = CommonUtil.getInputElement('txtCatMgr').value;
@@ -239,10 +274,56 @@ const initElement = async () => {
                 AppCommonTable.updateTable(CATEGORY_TABLE, subcatId, 'PARENT_ID', catId);
                 AppCommonTable.updateTable(CATEGORY_TABLE, subcatId, 'NAME', subcat);
             })
+
+            selKeywordMgr.addEventListener('change', () => {
+                const selected = selKeywordMgr.selectedOptions[0];
+                txtKeywordMgr.value = selKeywordMgr.selectedIndex > 0 ? selected?.textContent ?? '' : '';
+            });
+
+            btnAddUpdKeyword.addEventListener('click', async () => {
+                const keyword = txtKeywordMgr.value.trim();
+                if (!keyword) return;
+
+                const categoryId = getSelectedKeywordCategoryId();
+                if (!categoryId) {
+                    alert('Please select a subcategory or category before adding a keyword.');
+                    return;
+                }
+
+                const priority = 0;
+                const matchType = 'contains';
+                const active = 1;
+                let keywordId = selKeywordMgr.value;
+
+                if (selKeywordMgr.selectedIndex === 0) {
+                    keywordId = await AppCommonTable.addTable(TXN_CATEGORY_KEYWORD_TABLE);
+                }
+                await AppCommonTable.updateTable(TXN_CATEGORY_KEYWORD_TABLE, keywordId, 'category_id', categoryId);
+                await AppCommonTable.updateTable(TXN_CATEGORY_KEYWORD_TABLE, keywordId, 'keyword', keyword);
+                await AppCommonTable.updateTable(TXN_CATEGORY_KEYWORD_TABLE, keywordId, 'priority', String(priority));
+                await AppCommonTable.updateTable(TXN_CATEGORY_KEYWORD_TABLE, keywordId, 'match_type', matchType);
+                await AppCommonTable.updateTable(TXN_CATEGORY_KEYWORD_TABLE, keywordId, 'active', String(active));
+                await loadKeywordMgr();
+            });
         }
         const initTripMgr = () => {
+            const refreshTripMgr = () => {
+                divTripMgr.innerHTML = '';
+                divTripMgr.appendChild(AppCommonTable.createTable(dataTrip, { table: { onchange: updateTrip }, column: [{ columnName: 'amount', type: 'CURRENCY' }] }));
+                const yearSummary = document.createElement('div');
+                yearSummary.innerHTML = formatYearlyTotals(calculateYearlyTotals(dataTrip));
+                divTripMgr.appendChild(yearSummary);
+            }
             const updateTrip = async (id: string, newValue: string, column: string) => {
                 await AppCommonTable.updateTable(TRIP_TABLE, id, column, newValue);
+                if (column === 'amount' || column === 'name') {
+                    const trip = dataTrip.find(item => Number(item.id) === Number(id));
+                    const tripName = column === 'name' ? newValue : (trip?.name ?? '');
+                    const calculatedAmount = `${getTripCostByName(tripName)}`;
+                    await AppCommonTable.updateTable(TRIP_TABLE, id, 'amount', calculatedAmount);
+                }
+                dataTrip = await fetchTrips();
+                refreshTripMgr();
             }
             interface YearlyTotal {
                 [year: number]: number;
@@ -268,10 +349,7 @@ const initElement = async () => {
                     .map(([year, total]: [string, number]) => `${year}: ${CommonUtil.usdFormatter.format(total)}`)
                     .join('<br/>');
             }
-            divTripMgr.appendChild(AppCommonTable.createTable(dataTrip, { table: { onchange: updateTrip } }));
-            const yearSummary = document.createElement('div');
-            yearSummary.innerHTML = formatYearlyTotals(calculateYearlyTotals(dataTrip));
-            divTripMgr.appendChild(yearSummary);
+            refreshTripMgr();
         }
         const initSourceMgr = () => {
             const updateSource = async (id: string, newValue: string, column: string) => {
@@ -363,6 +441,7 @@ const initElement = async () => {
     //#region init and implement filters 
     const initPeriodFilter = () => {
         CommonUtil.populateSelect(selPeriod, CommonUtil.mapArrayToOption(arrPeriod));
+        selPeriod.selectedIndex = 1; // default to "Year to date"
         selPeriod.addEventListener("change", async () => {
             resetTripFilter();
             resetTypeSourceFilter();
@@ -412,7 +491,13 @@ const initElement = async () => {
     }
     // set up option type mangement
     // setup cal/subcal helper function
-    const initSelCatSubCat = (sel: HTMLSelectElement, selSub: HTMLSelectElement, txtCatMgr?: string, txtSubcatMgr?: string) => {
+    const initSelCatSubCat = (
+        sel: HTMLSelectElement,
+        selSub: HTMLSelectElement,
+        txtCatMgr?: string,
+        txtSubcatMgr?: string,
+        onChange?: () => void | Promise<void>
+    ) => {
         CommonUtil.populateSelect(sel, catSubcatTreeData);
         sel.addEventListener('change', (e) => {
             const selOpt = e.target as HTMLSelectElement;
@@ -425,11 +510,17 @@ const initElement = async () => {
                 const txtCat = CommonUtil.getInputElement(txtCatMgr) as HTMLInputElement;
                 txtCat.value = selVal === '0' ? '' : selOpt.selectedOptions[0].text;
             }
+            if (onChange) {
+                onChange();
+            }
         });
         if (txtSubcatMgr) {
             selSub.addEventListener('change', () => {
                 const txtSubcat = CommonUtil.getInputElement(txtSubcatMgr) as HTMLInputElement;
                 txtSubcat.value = selSub.value === '0' ? '' : selSub.selectedOptions[0].text;
+                if (onChange) {
+                    onChange();
+                }
             });
         }
     }
@@ -584,9 +675,46 @@ const initElement = async () => {
     const initUpdateCategory = async () => {
         const selCategoryUpd = CommonUtil.getSelectElement('selCategoryUpd');
         const selSubcategoryUpd = CommonUtil.getSelectElement('selSubcategoryUpd');
+        const selKeywordUpd = CommonUtil.getSelectElement('selKeywordUpd');
+        const txtKeywordUpd = CommonUtil.getInputElement('txtKeywordUpd');
         const btnUpdCatSubcat = CommonUtil.getSelectElement('btnUpdCatSubcat');
 
-        initSelCatSubCat(selCategoryUpd, selSubcategoryUpd);
+        const loadKeywordUpd = async () => {
+            const keywordRows = await AppCommonTable.getTable(TXN_CATEGORY_KEYWORD_TABLE);
+            const catId = selCategoryUpd.selectedIndex > 0 ? selCategoryUpd.value : '';
+            const subcatId = selSubcategoryUpd.selectedIndex > 0 ? selSubcategoryUpd.value : '';
+            let filtered: any[] = [];
+
+            if (subcatId) {
+                filtered = keywordRows.filter((row: any) => String(row.category_id) === String(subcatId));
+            }
+            if (filtered.length === 0 && catId) {
+                filtered = keywordRows.filter((row: any) => String(row.category_id) === String(catId));
+            }
+
+            CommonUtil.populateSelect(selKeywordUpd, CommonUtil.mapObjectToOption(filtered, 'id', 'keyword', 'keyword'));
+            selKeywordUpd.selectedIndex = 0;
+            txtKeywordUpd.value = '';
+        };
+
+        initSelCatSubCat(selCategoryUpd, selSubcategoryUpd, undefined, undefined, loadKeywordUpd);
+        selCategoryUpd.addEventListener('change', loadKeywordUpd);
+        selSubcategoryUpd.addEventListener('change', loadKeywordUpd);
+
+        selKeywordUpd.addEventListener('change', () => {
+            const selectedKeyword = selKeywordUpd.selectedIndex > 0
+                ? (selKeywordUpd.selectedOptions[0]?.textContent ?? '')
+                : '';
+            txtKeywordUpd.value = selectedKeyword;
+            txtDesc.value = selectedKeyword;
+            applyAndRender();
+        });
+
+        txtKeywordUpd.addEventListener('blur', () => {
+            txtDesc.value = txtKeywordUpd.value.trim();
+            applyAndRender();
+        });
+
         btnUpdCatSubcat.addEventListener('click', async () => {
             const catId = selCategoryUpd.value === '' ? '0' : selCategoryUpd.value;
             let subcatId = selSubcategoryUpd.value === '' ? '0' : selSubcategoryUpd.value;
@@ -632,6 +760,7 @@ const initElement = async () => {
 }
 const renderTransactions = async (data: Array<Transaction>, isEditable: boolean = false) => {
     renderedData = data;
+    // isEditable = true; // always allow edit for now, can be changed to false if needed
     const divTransaction = CommonUtil.getDivElement('divTransaction') as HTMLDivElement;
     divTransaction.innerHTML = "";
 
@@ -667,6 +796,7 @@ const renderTransactions = async (data: Array<Transaction>, isEditable: boolean 
 
                 let lnkAdd: HTMLAnchorElement;
                 if (currTd.querySelector('tr') === null) { // first time to expend split table
+                    currTd.contentEditable = 'false';
                     const splitTbl = await createSplitTable(id, currTr, currTd);
                     currTd.appendChild(splitTbl);
                     link.textContent = '  <';
@@ -747,7 +877,9 @@ const renderTransactions = async (data: Array<Transaction>, isEditable: boolean 
             )
             .join(', ');
     const spnCount = document.createElement('span');
-    spnCount.textContent = `There are total ${data.length} transactions with ${totalSum}`;
+    if (data.length > 0) {
+        spnCount.textContent = `There are total ${data.length} transactions with ${totalSum}`;
+    }
     divTransaction.append(spnCount);
     divTransaction.append(table);
 }

@@ -71,6 +71,20 @@ export const updateTranCategoryByIds = async (catId, subcatId, ids) => {
     }
     return await execSql('updateCategoryByIds', dbQuery.updateTranCategoryByIds(ids.length), [catId, subcatId, ...ids]);
 }
+export const addTxnCategoryKeyword = async (categoryId, keyword, priority, matchType, active) => {
+    return await execSql(
+        'addTxnCategoryKeyword',
+        dbQuery.addTxnCategoryKeyword(),
+        [categoryId, keyword, priority, matchType, active]
+    );
+}
+export const updateTxnCategoryKeyword = async (id, categoryId, keyword, priority, matchType, active) => {
+    return await execSql(
+        'updateTxnCategoryKeyword',
+        dbQuery.updateTxnCategoryKeyword(),
+        [categoryId, keyword, priority, matchType, active, id]
+    );
+}
 /**
  * stock
  */
@@ -80,14 +94,26 @@ export const getTrade = async () => {
 export const addSymbol = async (symbol, company_name, asset_type) => {
     return await execSql('addSymbol', dbQuery.addSymbol(), [symbol, company_name, asset_type]);
 }
-export const addTrade = async (tradeDate, accountId, symbolId, tradeType, share, price, lot) => {
-    return await execSql('addTrade', dbQuery.addTrade(), [tradeDate, accountId, symbolId, tradeType, share, price, lot]);
+export const addTrade = async (tradeDate, symbolId, tradeType, share, price, accountId) => {
+    return await execSql('addTrade', dbQuery.addTrade(), [tradeDate, symbolId, tradeType, share, price, accountId]);
+}
+export const getAvailableBuyLots = async (accountId, symbolId) => {
+    return await execSql('getAvailableBuyLots', dbQuery.getAvailableBuyLots(), [accountId, symbolId]);
+}
+export const getSellMatchSummary = async (sellId) => {
+    return await execSql('getSellMatchSummary', dbQuery.getSellMatchSummary(), [sellId]);
+}
+export const addTradeMatch = async (buyId, sellId, matchedShare) => {
+    return await execSql('addTradeMatch', dbQuery.addTradeMatch(), [buyId, sellId, matchedShare]);
 }
 export const updatePrice = async (symbol, price, previous_price) => {
     return await execSql('updatePrice', dbQuery.updatePrice(), [price, previous_price, symbol]);
 }
-export const addAccount = async (institute, account_name) => {
-    return await execSql('addAccount', dbQuery.addAccount(), [institute, account_name]);
+export const addAccount = async (institutionId, account_name) => {
+    return await execSql('addAccount', dbQuery.addAccount(), [institutionId, account_name]);
+}
+export const addInstitution = async (name, type) => {
+    return await execSql('addInstitution', dbQuery.addInstitution(), [name, type]);
 }
 export const getAccount = async () => {
     return await execSql('getAccount', dbQuery.getAccount());

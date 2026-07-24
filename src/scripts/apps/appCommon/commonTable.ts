@@ -15,6 +15,7 @@ export interface ColumnSpec {
     onSelChange?: (...args: any[]) => Promise<any>;
     // onSelChange?: (id:string, newValue:string|null, column:string) => any;
     onSelSubChange?: (...args: any[]) => Promise<any>;
+    style?: string; // e.g. 'bold', 'italic' or space-separated styles
 };
 export interface TableParam {
     table?: {
@@ -55,7 +56,7 @@ export function createTable(data: Array<DataRow>, featureParam?: TableParam): HT
     }
     // check if empty table is shown
     if ((!data || data.length === 0) && featureParam?.table?.showEmptyTable !== true) {
-        CommonUtil.showMessage('No data to display');
+        table.innerHTML = '<div>No data to display</div>'; // return empty div instead of table
         return table;
     }
 
@@ -90,7 +91,7 @@ const attachEditableCellFocusoutHandler = (
 ) => {
     if (!onchange || tbody.dataset.focusoutBound === '1') return;
 
-    tbody.addEventListener("focusout", (event) => {
+    tbody.addEventListener("focusout", async (event) => {
         const target = event.target as HTMLElement | null;
         const td = target?.closest('td') as HTMLTableCellElement | null;
         if (!td) return;
@@ -98,6 +99,9 @@ const attachEditableCellFocusoutHandler = (
 
         const tr = td.parentElement as HTMLTableRowElement | null;
         if (!tr) return;
+        if (td.closest('tbody') !== tbody) return;
+
+        if (td.querySelector('select') || td.querySelector('input')) return;
 
         const rowId = td.dataset.rowId ?? (tr.cells[0]?.textContent?.trim() ?? '');
         const colNameFromDataset = td.dataset.colName ?? '';
@@ -112,7 +116,13 @@ const attachEditableCellFocusoutHandler = (
         if (td.dataset.currency === '1' || isColumnCurrency(colName)) {
             newValue = normalizeCurrencyValue(newValue);
         }
-        onchange(rowId, newValue, colName);
+        try {
+            await onchange(rowId, newValue, colName);
+        } catch (error) {
+            // updateTable already surfaces a user-facing error message;
+            // keep the focusout handler from throwing unhandled rejections.
+            console.error(error);
+        }
     });
 
     tbody.dataset.focusoutBound = '1';
@@ -181,21 +191,42 @@ const createRow = (row: DataRow, featureParam?: TableParam, columnSpecMap: Map<s
             }
         }
 
+        // If the columnSpec requests bolding and this cell contains a Total marker,
+        // make the entire row bold. Useful for highlighting summary/total rows.
+        try {
+            if (columnSpec?.style && columnSpec.style.indexOf('bold') !== -1) {
+                const textOnly = (colVal ?? '').toString().replace(/<[^>]*>/g, '').trim();
+                if (textOnly === 'Total') {
+                    tr.style.fontWeight = 'bold';
+                }
+            }
+        } catch (e) {
+            // noop
+        }
+
 
         const canEditCell = !(
             colName === keyName ||
-            columnSpec?.type === 'SELECT' ||
-            columnSpec?.type === 'SELECT_SUB' ||
+//            columnSpec?.type === 'SELECT' ||
+  //          columnSpec?.type === 'SELECT_SUB' ||
             isColumnDate(colName, columnSpec)
         );
         let isTdEditable = isTableEditable && canEditCell;
 
         if (columnSpec?.type === 'SELECT') {
-            renderSelect(row.id, td, colVal, columnSpec);
+            if (isTdEditable) {
+                renderSelect(row.id, td, colVal, columnSpec);
+            } else {
+                td.innerHTML = colVal;
+            }
         } else if (columnSpec?.type === 'SELECT_SUB') {
-            renderSelectSub(row.id, td, colVal, columnSpec);
+            if (isTdEditable) {
+                renderSelectSub(row.id, td, colVal, columnSpec);
+            } else {
+                renderSelectSubReadOnly(td, colVal);
+            }
         } else if (isColumnDate(colName, columnSpec)) {
-            renderDate(row.id, td, colVal, colName, onchange);
+            td.innerHTML = CommonUtil.formatDateTime(new Date(colVal ?? new Date()));
         } else if (isColumnCurrency(colName, columnSpec)) {
             renderCurrency(td, colVal?.toString());
         } else {
@@ -206,9 +237,12 @@ const createRow = (row: DataRow, featureParam?: TableParam, columnSpecMap: Map<s
         if (isColumnCurrency(colName, columnSpec)) {
             td.dataset.currency = '1';
         }
+        td.dataset.rowId = String(row.id);
+        if (columnSpec?.type === 'SELECT_SUB') {
+            td.dataset.rawValue = colVal;
+        }
         if (canEditCell && onchange) {
             td.dataset.editable = '1';
-            td.dataset.rowId = String(row.id);
             td.dataset.colName = colName;
         }
         tr.appendChild(td);
@@ -232,10 +266,10 @@ const createActionCell = (id: string, featureParam?: TableParam) => {
             const row = btn.parentElement?.parentElement as HTMLTableRowElement
             if (btn.textContent === editBtnTxt[0]) {
                 btn.textContent = editBtnTxt[1];
-                enableCellEdit(row, featureParam?.column, true);
+                enableCellEdit(row, featureParam?.column, true, featureParam);
             } else {
                 btn.textContent = editBtnTxt[0];
-                enableCellEdit(row, featureParam?.column, false);
+                enableCellEdit(row, featureParam?.column, false, featureParam);
             }
         });
         td.appendChild(delBtn);
@@ -275,7 +309,7 @@ const renderCurrency = (td: HTMLTableCellElement, value: string) => {
     }
     td.textContent = value;
 }
-const enableCellEdit = (row: HTMLTableRowElement, column?: Array<ColumnSpec>, bEdit = false) => {
+const enableCellEdit = (row: HTMLTableRowElement, column?: Array<ColumnSpec>, bEdit = false, featureParam?: TableParam) => {
     const th = row?.parentElement?.parentElement?.childNodes[0] as HTMLTableCellElement;
     const keyName = 'id';
     Array.from(row.cells).forEach((c, i) => {
@@ -286,18 +320,32 @@ const enableCellEdit = (row: HTMLTableRowElement, column?: Array<ColumnSpec>, bE
             if (columnSpec) {
                 if (columnSpec.type === 'SELECT') {
                     if (bEdit) {
-                        // enableSelect(c, columnSpec);
+                        const cellValue = (c.textContent ?? '') as string;
+                        renderSelect(c.dataset.rowId as string, c, cellValue, columnSpec);
                     } else {
-                        const optSel = c.childNodes[0] as HTMLSelectElement;
-                        if (optSel.selectedIndex === -1) {
-                            c.textContent = '';
-                        } else {
-                            c.textContent = optSel.selectedOptions[0].textContent;
-                        }
+                        const sel = c.querySelector('select') as HTMLSelectElement;
+                        c.innerHTML = sel?.selectedOptions[0]?.textContent ?? c.textContent ?? '';
+                    }
+                }
+                if (columnSpec.type === 'SELECT_SUB') {
+                    if (bEdit) {
+                        const cellValue = (c.dataset.rawValue ?? c.textContent ?? '') as string;
+                        renderSelectSub(c.dataset.rowId as string, c, cellValue, columnSpec);
+                    } else {
+                        const value = (c.dataset.rawValue ?? c.textContent ?? '') as string;
+                        renderSelectSubReadOnly(c, value);
                     }
                 }
                 if (columnSpec.type === 'CURRENCY') {
                     c.dataset.currency = '1';
+                }
+            }
+            if (isColumnDate(colNameFromHeader, columnSpec)) {
+                if (bEdit) {
+                    renderDate(c.dataset.rowId as string, c, c.textContent ?? undefined, colNameFromHeader, featureParam?.table?.onchange);
+                } else {
+                    const input = c.querySelector('input') as HTMLInputElement;
+                    c.innerHTML = CommonUtil.formatDateTime(new Date(input?.value || c.textContent || ''));
                 }
             }
         }
@@ -360,6 +408,7 @@ function renderSelectSub(id: string, tdSelect: HTMLElement, value: string /* sel
     if (optionData === undefined || onSelChange === undefined) return;
 
     tdSelect.style.width = "400px";
+    tdSelect.dataset.rawValue = value;
     let selSubSel = value.trim().split('|');
     // if (currentValue === undefined || currentValue === null) return;
     const selectedCat = selSubSel[0];
@@ -373,6 +422,7 @@ function renderSelectSub(id: string, tdSelect: HTMLElement, value: string /* sel
             // update cat/subcat
             const selOpt = event.target as HTMLSelectElement;
             const newValue = selOpt.value; // new id
+            tdSelect.dataset.rawValue = `${selOpt.selectedOptions[0].textContent ?? ''}|`;
             await onSelChange(id, newValue, columnName, columnSpec);
             await onSelChange(id, null, `sub${columnName}`, columnSpec);
 
@@ -414,6 +464,7 @@ function renderSelectSub(id: string, tdSelect: HTMLElement, value: string /* sel
                     const cellValue = selOpt.selectedOptions[0].textContent;
                     const bOnValue = cellValue === columnSpec?.onValue?.value ? true : false;
                     const newValue = selOpt.value;
+                    tdSelect.dataset.rawValue = `${selectedCat}|${cellValue ?? ''}`;
                     onSelChange(id, newValue, `sub${columnName}`, columnSpec, tdSelect, bOnValue);
                 });
             }
@@ -429,6 +480,26 @@ function renderSelectSub(id: string, tdSelect: HTMLElement, value: string /* sel
     createSelectCat(id);
     createSubcat(id, selectedCat);
     onValueAction(selectedCat);
+}
+
+function renderSelectSubReadOnly(td: HTMLElement, value: string) {
+    td.innerHTML = "";
+    const [categoryText = "", subcategoryText = ""] = value.split("|");
+
+    const categorySpan = document.createElement('span');
+    categorySpan.textContent = categoryText;
+    td.appendChild(categorySpan);
+
+    if (subcategoryText) {
+        const separatorSpan = document.createElement('span');
+        separatorSpan.textContent = '|';
+        separatorSpan.style.padding = '0 4px';
+        td.appendChild(separatorSpan);
+
+        const subcategorySpan = document.createElement('span');
+        subcategorySpan.textContent = subcategoryText;
+        td.appendChild(subcategorySpan);
+    }
 }
 
 function enableResize(th: HTMLElement) {

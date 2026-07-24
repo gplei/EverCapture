@@ -44,6 +44,31 @@ INSERT INTO `trade_symbol` VALUES (1,'SENS','Senseonics Holdings Inc',0.5835,'St
 UNLOCK TABLES;
 
 --
+-- Table structure for table `trade_institutions`
+--
+
+DROP TABLE IF EXISTS `trade_institutions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `trade_institutions` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `type` enum('bank','brokerage','credit_card','crypto','other') NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `trade_institutions`
+--
+
+LOCK TABLES `trade_institutions` WRITE;
+/*!40000 ALTER TABLE `trade_institutions` DISABLE KEYS */;
+/*!40000 ALTER TABLE `trade_institutions` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `trade_log`
 --
 
@@ -267,3 +292,13 @@ UNLOCK TABLES;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
 -- Dump completed on 2025-03-10 15:38:31
+CREATE TABLE trade_match (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+
+    buy_trade_id BIGINT NOT NULL,
+    sell_trade_id BIGINT NOT NULL,
+    matched_share DECIMAL(18,6) NOT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

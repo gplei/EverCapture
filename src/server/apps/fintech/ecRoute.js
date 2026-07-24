@@ -16,19 +16,25 @@ router.post('/transaction', ecController.addTransaction);
 router.get('/tranSummary', ecController.getTranSummary);
 router.post('/tranDetail', ecController.addTranDetail);
 router.put('/updateTranCategory', ecController.updateTranCategoryByIds);
+router.post('/txnCategoryKeyword', ecController.addTxnCategoryKeyword);
+router.put('/txnCategoryKeyword', ecController.updateTxnCategoryKeyword);
 
 /**
  * stock
  */
 router.get('/trade', ecController.getTrade);
+router.get('/trade/buyLots', ecController.getAvailableBuyLots);
+router.get('/trade/sellMatch/:id', ecController.getSellMatchSummary);
+router.post('/trade/match', ecController.addTradeMatch);
 // router.get('/symbol', ecController.getSymbol);
 // router.get('/tradeSymbol/:symbol', ecController.getTradeBySymbol);
-// router.post('/symbol', ecController.addSymbol);
-// router.post('/trade', ecController.addTrade);
+router.post('/symbol', ecController.addSymbol);
+router.post('/trade', ecController.addTrade);
 // router.post('/account', ecController.addAccount);
 // router.get('/account', ecController.getAccount);
 router.put('/price', ecController.updatePrice);
 // router.put('/trade', ecController.updateTrade);
+router.post('/institution', ecController.addInstitution);
 router.get('/acctBalance/:date', ecController.getAccountBalanceByDate);
 // table
 router.get('/table/:table', ecController.getTable);

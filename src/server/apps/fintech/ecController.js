@@ -67,6 +67,42 @@ export const updateTranCategoryByIds = catchAsync(async (req, res) => {
     const results = await dbExec.updateTranCategoryByIds(catId, subcatId, ids);
     res.json(results);
 })
+export const addTxnCategoryKeyword = catchAsync(async (req, res) => {
+    const {
+        category_id,
+        keyword,
+        priority = 0,
+        match_type = 'contains',
+        active = 1,
+    } = req.body;
+    const results = await dbExec.addTxnCategoryKeyword(
+        category_id,
+        keyword,
+        priority,
+        match_type,
+        active
+    );
+    res.status(201).json(results);
+})
+export const updateTxnCategoryKeyword = catchAsync(async (req, res) => {
+    const {
+        id,
+        category_id,
+        keyword,
+        priority = 0,
+        match_type = 'contains',
+        active = 1,
+    } = req.body;
+    const results = await dbExec.updateTxnCategoryKeyword(
+        id,
+        category_id,
+        keyword,
+        priority,
+        match_type,
+        active
+    );
+    res.json(results);
+})
 // category
 export const getTranCategory = catchAsync(async (req, res) => {
     const { } = req.params;
@@ -145,8 +181,29 @@ export const addSymbol = catchAsync(async (req, res) => {
 })
 export const addTrade = catchAsync(async (req, res) => {
     const { tradeDate, accountId, symbolId, tradeType, share, price, lot } = req.body;
-    const result = await dbExec.addTrade(tradeDate, accountId, symbolId, tradeType, share, price, lot);
+    const result = await dbExec.addTrade(tradeDate, symbolId, tradeType, share, price, accountId);
     res.json({ message: 'trade added', id: result.insertId });
+})
+export const getAvailableBuyLots = catchAsync(async (req, res) => {
+    const { accountId, symbolId } = req.query;
+    if (!accountId || !symbolId) {
+        return res.status(400).json({ error: 'accountId and symbolId are required' });
+    }
+    const results = await dbExec.getAvailableBuyLots(Number(accountId), Number(symbolId));
+    res.json(results);
+})
+export const getSellMatchSummary = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const results = await dbExec.getSellMatchSummary(Number(id));
+    res.json(results);
+})
+export const addTradeMatch = catchAsync(async (req, res) => {
+    const { buyId, sellId, matchedShare } = req.body;
+    if (!buyId || !sellId || !matchedShare) {
+        return res.status(400).json({ error: 'buyId, sellId and matchedShare are required' });
+    }
+    const result = await dbExec.addTradeMatch(Number(buyId), Number(sellId), Number(matchedShare));
+    res.json({ message: 'trade match added', id: result.insertId });
 })
 /**
  * get current market price and update table
@@ -232,16 +289,21 @@ async function getStockQuote(ticker) {
             lastError = error;
             logger.logError(`Finnhub quote failed for ${normalizedTicker} (attempt ${attempt + 1}/3): ${error.message}`);
             if (attempt < 2) {
-                await sleep(700 * (attempt + 1));
+                await sleep(700 * (attempt + 1)); //700
             }
         }
     }
     throw new Error(`Finnhub quote failed for ${normalizedTicker}: ${lastError?.message ?? 'Unknown error'}`);
 }
 export const addAccount = catchAsync(async (req, res) => {
-    const { institute, account_name } = req.body;
-    const result = await dbExec.addAccount(institute, account_name);
+    const { institutionId, account_name } = req.body;
+    const result = await dbExec.addAccount(institutionId, account_name);
     res.json({ message: 'account added', id: result.insertId });
+})
+export const addInstitution = catchAsync(async (req, res) => {
+    const { name, type } = req.body;
+    const result = await dbExec.addInstitution(name, type);
+    res.json({ message: 'institution added', id: result.insertId });
 })
 export const getAccount = catchAsync(async (req, res) => {
     const results = await dbExec.getAccount();

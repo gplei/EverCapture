@@ -17,12 +17,17 @@
                 </select>
                 <input id="txtSubcatMgr" type="text" />
                 <button id='btnAddUpdSubcat'>Add/Update Subcategory</button>
+                <select id="selKeywordMgr" required>
+                    <option>-- Select keyword --</option>
+                </select>
+                <input id="txtKeywordMgr" type="text" />
+                <button id='btnAddUpdKeyword'>Add/Update Keyword</button>
             </div>
             <div id="divTripMgr" class="hidden">
                 <button id="btnAddTrip">Add Trip</button>
             </div>
             <div id="divSourceMgr" class="hidden">
-                <span>1. manual download to ~/doc/apps/finTech</span>
+                <span>1. manual download to ~/doc/apps/finTech/tranData/</span>
                 <button id="btnStaging">Staging</button>
                 <button id="btnMerge">Merge</button>
             </div>
@@ -65,6 +70,10 @@
         <select id="selSubcategoryUpd" required>
             <option>-- Select subcategory --</option>
         </select>
+        <select id="selKeywordUpd" required>
+            <option>-- Select keyword --</option>
+        </select>
+        <input id="txtKeywordUpd" type="text" placeholder="keyword filter" />
         <button id="btnUpdCatSubcat">Update</button>
         <span>update displayed trasactions with category/subcategory</span>
     </div>

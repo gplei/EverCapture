@@ -487,9 +487,12 @@ export const showHodeObject = (objName: string, btnToggle: HTMLElement, objConta
 // show/hide the container based on bHide
 export const showHideContainer = (containerId: string, bHide: boolean) => {
     const dt = document.getElementById(containerId)!;
-    const bContainHidden = dt?.classList.contains('hidden');
-    if (bHide && !bContainHidden || !bHide && bContainHidden) {
-        dt.classList.toggle('hidden');
+    if (bHide) {
+        dt.classList.add('hidden');
+        dt.style.display = 'none';
+    } else {
+        dt.classList.remove('hidden');
+        dt.style.display = '';
     }
 }
 // Mobile detection
@@ -604,8 +607,12 @@ export const createInlineSelect = (data: Array<OptionData> | undefined, selected
     if (data) {
         populateSelect(elem, data);
     }
-    // set up selCat
-    const selectedId = data?.find(c => c.textContent === selectedVal)?.value;
+    // set up selected value by matching either value or display text
+    const normalizedSelectedVal = selectedVal?.trim();
+    const selectedId = data?.find(c =>
+        String(c.value).trim() === normalizedSelectedVal ||
+        String(c.textContent).trim() === normalizedSelectedVal
+    )?.value;
     if (selectedId !== undefined) {
         elem.value = selectedId.toString();
     }
