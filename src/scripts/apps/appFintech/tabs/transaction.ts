@@ -51,6 +51,7 @@ const CATEGORY_TABLE = 'TXN_CATEGORIES';
 const TXN_CATEGORY_KEYWORD_TABLE = 'txn_category_keyword';
 const TRANSACTIONS_TABLE = 'TXN_TRANSACTIONS';
 const TRANSACTION_LINES_TABLE = 'TXN_TRANSACTION_LINES';
+const TRANSACTIONS_STAGE_TABLE = 'txn_transactions_stg';
 
 const SPLIT_CATEGORY_IND = '<Split>'; // on this value, category has sub items in more details
 const UNCATEGORIZED = '<Uncategorized>';
@@ -130,7 +131,8 @@ const fetchTransactions = async () => {
     filteredTranData = data.slice();
     return filterTranByDates(filteredTranData, '2016-01-01', '2026-12-01');
 }
-const getTripCostByName = (tripName: string) => {debugger
+const getTripCostByName = (tripName: string) => {
+    debugger
     return dataTransaction
         .filter((tran: Transaction) => tran.trip === tripName)
         .reduce((sum: number, tran: Transaction) => sum + Number(tran.amount ?? 0), 0);
@@ -145,41 +147,6 @@ const initElement = async () => {
     const selSubcategory = CommonUtil.getSelectElement('selSubcategory');
     const txtDesc = CommonUtil.getInputElement('txtDesc');
 
-    CommonUtil.getButtonElement('btnStaging').addEventListener('click', async () => {
-        const sources: any[] = [];
-        dataSource.forEach((item: any) => {
-            let jobName = '';
-            if (item.name.includes('amex')) {
-                jobName = 'amex';
-            } else if (item.name.includes('apple')) {
-                jobName = 'apple';
-            } else if (item.name.includes('chase card')) {
-                jobName = 'chase';
-            } else if (item.name.includes('chase checking')) {
-                jobName = 'chase_chk';
-            } else if (item.name.includes('citi costco')) {
-                jobName = 'citi_costco';
-            } else if (item.name.includes('citi double cash')) {
-                jobName = 'citi_dbl_cash';
-            } else if (item.name.includes('fidelity')) {
-                jobName = 'fedility';
-            }
-            if (item.staging_params !== undefined && item.staging_params !== null && item.staging_params !== '') {
-                sources.push({ name: jobName, cnvtValues: item.staging_params });
-            }
-        });
-        debugger
-        const result = await DataProvider.fetchData("stagingTransaction", "POST", { sources });
-        console.table(result);
-        const total = result.reduce((sum: number, item: any) => sum + Number(item.records || 0), 0);
-        DataProvider.showMessage(`Staging completed with ${total} records. Please review and merge to production.`);
-    });
-    CommonUtil.getButtonElement('btnAddTrip').addEventListener('click', async () => {
-        // Implementation for adding trip
-        await AppCommonTable.addTable(TRIP_TABLE);
-        dataTrip = await fetchTrips();
-    });
-
     CommonUtil.getButtonElement('btnMerge').addEventListener('click', async () => {
         if (confirm(`Are you sure you want to merge staging data to transactions?`)) {
             const result = await DataProvider.fetchData("mergeStagingToTransaction", "POST");
@@ -193,6 +160,7 @@ const initElement = async () => {
         const divCatMgr = CommonUtil.getDivElement('divCatMgr');
         const divTripMgr = CommonUtil.getDivElement('divTripMgr');
         const divSourceMgr = CommonUtil.getDivElement('divSourceMgr');
+        const divStagingTable = CommonUtil.getDivElement('divStagingTable');
 
         CommonUtil.populateSelect(selOptType, CommonUtil.mapArrayToOption(['Category', 'Trip', 'Source'], 'type'));
         const divOptType = CommonUtil.getDivElement('divOptType');
@@ -307,8 +275,21 @@ const initElement = async () => {
             });
         }
         const initTripMgr = () => {
+            const createAddTripButton = () => {
+                const addTripBtn = document.createElement('button');
+                addTripBtn.id = 'btnAddTrip';
+                addTripBtn.textContent = 'Add Trip';
+                addTripBtn.addEventListener('click', async () => {
+                    await AppCommonTable.addTable(TRIP_TABLE);
+                    dataTrip = await fetchTrips();
+                    refreshTripMgr();
+                    CommonUtil.populateSelect(selTrip, CommonUtil.mapObjectToOption(dataTrip, 'id', 'name', 'trip'));
+                });
+                return addTripBtn;
+            }
             const refreshTripMgr = () => {
                 divTripMgr.innerHTML = '';
+                divTripMgr.appendChild(createAddTripButton());
                 divTripMgr.appendChild(AppCommonTable.createTable(dataTrip, { table: { onchange: updateTrip }, column: [{ columnName: 'amount', type: 'CURRENCY' }] }));
                 const yearSummary = document.createElement('div');
                 yearSummary.innerHTML = formatYearlyTotals(calculateYearlyTotals(dataTrip));
@@ -321,9 +302,9 @@ const initElement = async () => {
                     const tripName = column === 'name' ? newValue : (trip?.name ?? '');
                     const calculatedAmount = `${getTripCostByName(tripName)}`;
                     await AppCommonTable.updateTable(TRIP_TABLE, id, 'amount', calculatedAmount);
+                    dataTrip = await fetchTrips();
+                    refreshTripMgr();
                 }
-                dataTrip = await fetchTrips();
-                refreshTripMgr();
             }
             interface YearlyTotal {
                 [year: number]: number;
@@ -355,6 +336,90 @@ const initElement = async () => {
             const updateSource = async (id: string, newValue: string, column: string) => {
                 await AppCommonTable.updateTable(SOURCE_TABLE, id, column, newValue);
             }
+            const normalizeDate = (value: any) => {
+                if (!value) return '';
+                const raw = String(value);
+                return raw.length >= 10 ? raw.slice(0, 10) : raw;
+            }
+            const renderStagingTable = async () => {
+                const [stagingRows, stagingSources] = await Promise.all([
+                    AppCommonTable.getTable(TRANSACTIONS_STAGE_TABLE),
+                    AppCommonTable.getTable(SOURCE_TABLE)
+                ]);
+                const sourceById = new Map<string, any>(
+                    (stagingSources ?? []).map((source: any) => [String(source.id), source])
+                );
+                const filteredRows = (stagingRows ?? [])
+                    .filter((row: any) => {
+                        const source = sourceById.get(String(row.source_id));
+                        return normalizeDate(row.date) === normalizeDate(source?.last_txn_date);
+                    })
+                    .map((row: any) => {
+                        const source = sourceById.get(String(row.source_id));
+                        return {
+                            ...row,
+                            source: source?.name ?? row.source_id,
+                            last_txn_date: source?.last_txn_date ?? ''
+                        };
+                    });
+                divStagingTable.innerHTML = '';
+                if (!stagingRows || stagingRows.length === 0) {
+                    divStagingTable.innerHTML = '<div>No staging data yet</div>';
+                    return;
+                }
+                if (!filteredRows || filteredRows.length === 0) {
+                    divStagingTable.innerHTML = '<div>No staging rows match source last_txn_date</div>';
+                    return;
+                }
+                const updateImportFlag = async (id: string, newValue: string, colName: string) => {
+                    if (colName !== 'import_flag') return; // only update import_flag column
+                    await AppCommonTable.updateTable(TRANSACTIONS_STAGE_TABLE, id, colName, newValue);
+                };
+                divStagingTable.appendChild(AppCommonTable.createTable(filteredRows, {
+                    table: { onchange: updateImportFlag },
+                    column: [
+                        { columnName: 'date', type: 'DATE' },
+                        { columnName: 'amount', type: 'CURRENCY' },
+                        {
+                            columnName: 'import_flag', type: 'SELECT',
+                            optionData: CommonUtil.mapArrayToOption(['1', '0'], 'flag'),
+                            onSelChange: updateImportFlag
+                        }
+                    ]
+                }));
+            }
+            CommonUtil.getButtonElement('btnStaging').addEventListener('click', async () => {
+                const sources: any[] = [];
+                dataSource.forEach((item: any) => {
+                    let jobName = '';
+                    if (item.name.includes('amex')) {
+                        jobName = 'amex';
+                    } else if (item.name.includes('apple')) {
+                        jobName = 'apple';
+                    } else if (item.name.includes('chase card')) {
+                        jobName = 'chase';
+                    } else if (item.name.includes('chase checking')) {
+                        jobName = 'chase_chk';
+                    } else if (item.name.includes('chase investment')) {
+                        jobName = 'chase_invst';
+                    } else if (item.name.includes('citi costco')) {
+                        jobName = 'citi_costco';
+                    } else if (item.name.includes('citi double cash')) {
+                        jobName = 'citi_dbl_cash';
+                    } else if (item.name.includes('fidelity')) {
+                        jobName = 'fedility';
+                    }
+                    // if (item.staging_params !== undefined && item.staging_params !== null && item.staging_params !== '') {
+                    if (item.staging_params) {
+                    }
+                        sources.push({ name: jobName, cnvtValues: item.staging_params });
+                });
+                const result = await DataProvider.fetchData("stagingTransaction", "POST", { sources });
+                console.table(result);
+                const total = result.reduce((sum: number, item: any) => sum + Number(item.records || 0), 0);
+                DataProvider.showMessage(`Staging completed with ${total} records. Please review and merge to production.`);
+                await renderStagingTable();
+            });
             const dataLnk = dataSource.map(({ url, ...rest }) => ({
                 ...rest,
                 url,
@@ -369,6 +434,7 @@ const initElement = async () => {
                     onSelChange: updateSource
                 }]
             }));
+            renderStagingTable();
         }
 
         initCategoryMgr();

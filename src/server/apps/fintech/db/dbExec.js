@@ -311,11 +311,45 @@ select ${arrValues.join(', ')} from ${tableName}
     await execSql('insertToStagingTable', insertSql);
 }
 export const mergeStagingToTransaction = async () => {
-    const mergeSql = `
+    let sql = `
 insert into txn_transactions (date, type, description, amount, source_id, owner)
 select date, type, description, amount, source_id, owner from txn_transactions_stg
 `;
-    await execSql('mergeStagingToTransaction', mergeSql);
+    // merge only new transactions based on date, source_id and import_flag='Y'
+    sql = `
+INSERT INTO txn_transactions 
+    (date, type, description, amount, source_id, owner)
+SELECT 
+    s.date,
+    s.type,
+    s.description,
+    s.amount,
+    s.source_id,
+    s.owner
+FROM txn_transactions_stg s
+JOIN txn_sources ts 
+    ON ts.id = s.source_id
+WHERE s.date > ts.last_txn_date or imort_flag='Y'
+`;
+    await execSql('mergeStagingToTransaction', sql);
+
+    // update last_txn_date in txn_sources based on the latest transaction date
+    sql = `
+UPDATE txn_sources ts
+SET last_txn_date = (
+    SELECT MAX(tt.date)
+    FROM txn_transactions tt
+    WHERE tt.source_id = ts.id
+)
+where staging_params is null or staging_params=''
+`;
+    await execSql('mergeStagingToTransaction', sql);
+
+    // update last_merge_date in txn_transactions for newly merged transactions
+    sql = `update txn_transactions t set last_merge_date = now() where last_merge_date is null`;
+    await execSql('mergeStagingToTransaction', sql);
+
+    // these code will be tested next time, but not now, because we don't have any new transactions to merge
 }
 /**
  * amex

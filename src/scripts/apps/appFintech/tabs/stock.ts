@@ -118,7 +118,7 @@ export const initStock = async () => {
 }
 const initData = async () => {
     dataAssetType = await AppCommonTable.getEnumValue('fintech', SYMBOL_TABLE, 'asset_type');
-    dataInstOptions = await AppCommonTable.getEnumValue('fintech', INSTITUTION_TABLE, 'type');
+    dataInstOptions = await AppCommonTable.getEnumValue('fintech', INSTITUTION_TABLE, 'type');debugger;
     await fetchAndRenderAssetType();
     await fetchAccount();
     await fetchInstitution();

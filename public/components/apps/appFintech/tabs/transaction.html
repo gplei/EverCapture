@@ -24,12 +24,19 @@
                 <button id='btnAddUpdKeyword'>Add/Update Keyword</button>
             </div>
             <div id="divTripMgr" class="hidden">
-                <button id="btnAddTrip">Add Trip</button>
             </div>
             <div id="divSourceMgr" class="hidden">
-                <span>1. manual download to ~/doc/apps/finTech/tranData/</span>
+                <div style="background-color: #f4f4f4; padding: 10px 10px 10px 20px; border-radius: 5px;">
+                    <p>1. download YTD data to ~/doc/apps/finTech/tranData/ and save as amex, apple, chase, chase_chk, citi_costco, citi_dbl_cash</p>
+                    <p>2. click Staging to stage downloaded data</p>
+                    <p>3. check staging table to identify new transactions with last_txn_date posted after last_merge_date for each source</p>
+                    <p>4. mark import_flag in staging table as Y</p>
+                    <p>5. click Merge to merge txn after last_txn_date and those marked as new.</p>
+                    <p>6. Both last_txn_date and last_merge_date are updated after each merge</p>
+                </div>
                 <button id="btnStaging">Staging</button>
                 <button id="btnMerge">Merge</button>
+                <div id="divStagingTable"></div>
             </div>
         </div>
     </div>

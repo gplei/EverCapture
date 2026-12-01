@@ -58,8 +58,6 @@ const initTabScript = (appName:string, tabId:string) => {
     if (appName == "appFintech") {
         if (tabId === 'stock') {
             stock.initStock();
-        } else if (tabId === 'trip') {
-            trip.initTrip();
         } else if ( tabId === 'transaction') {
             transaction.initTransaction();
         } else if (tabId === 'tool') {
